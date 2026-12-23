@@ -72,29 +72,19 @@ function read_rules(): array {
 }
 
 /**
- * Takes one column out of an array of arrays, and keeps the keys.
+ * Turns a WordPress version into one that always has three numbers.
  */
-function array_column_with_keys( array $rows, string $column ): array {
-	return array_map( static fn( array $row ) => $row[ $column ], $rows );
+function release_version( string $wordpress ): string {
+	return preg_match( '/^\d+\.\d+$/', $wordpress ) ? "$wordpress.0" : $wordpress;
 }
 
 /**
- * Lists the packages that a package needs, in order of name.
+ * Names the plugin or theme that a part ships as.
  *
- * @param array                 $rule   The package in cut.json.
- * @param array<string, string> $fill   What to put in place of {name}.
- * @param string                $source The WordPress release.
- * @return string[]
+ * WordPress.org has plugins called classic-editor and rest-api, so our own plugins get a prefix.
  */
-function requirements( array $rule, array $fill, string $source ): array {
-	$requires  = $rule['requires'] ?? array();
-	$condition = $rule['requires-if'] ?? null;
-	if ( $condition ) {
-		$present  = is_file( "$source/" . strtr( $condition['file'], $fill ) );
-		$requires = array_merge( $requires, $condition[ $present ? 'present' : 'absent' ] );
-	}
-	sort( $requires );
-	return $requires;
+function item_name( string $part, array $rule ): string {
+	return isset( $rule['as-is'] ) ? $part : "lean-$part";
 }
 
 /**
@@ -120,7 +110,7 @@ function copy_files( string $from, string $to, array $files ): void {
  * @return string[]
  */
 function patches( array $rules ): array {
-	$patches = array_merge( $rules['patches'], array_values( array_filter( array_column( $rules['packages'], 'patch' ) ) ) );
+	$patches = array_merge( $rules['patches'], array_values( array_filter( array_column( $rules['parts'], 'patch' ) ) ) );
 	return array_map( static fn( string $patch ): string => dirname( __DIR__ ) . "/$patch", $patches );
 }
 
@@ -160,4 +150,21 @@ function finish_core( string $core, array $rules ): void {
 		}
 	}
 	copy_files( $additions, $core, $files );
+}
+
+/**
+ * Deletes a directory and everything in it.
+ */
+function delete_directory( string $dir ): void {
+	foreach ( list_files( $dir ) as $file ) {
+		unlink( "$dir/$file" );
+	}
+	$dirs = new RecursiveIteratorIterator(
+		new RecursiveDirectoryIterator( $dir, FilesystemIterator::SKIP_DOTS ),
+		RecursiveIteratorIterator::CHILD_FIRST
+	);
+	foreach ( $dirs as $path ) {
+		rmdir( $path->getPathname() );
+	}
+	rmdir( $dir );
 }

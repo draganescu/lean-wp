@@ -98,6 +98,10 @@ check( 'run an ability', $ability && ! is_wp_error( $ability->execute() ) );
 
 echo "Parts\n";
 require_once ABSPATH . 'wp-admin/includes/class-wp-upgrader.php';
+require_once ABSPATH . 'wp-admin/includes/template.php';
+require_once ABSPATH . 'wp-admin/includes/screen.php';
+require_once ABSPATH . 'wp-admin/includes/class-wp-screen.php';
+require_once ABSPATH . 'wp-admin/includes/list-table.php';
 $orphans = array();
 foreach ( $GLOBALS['wp_filter'] as $hook => $callbacks ) {
 	// Only the admin runs these, and it loads their code first.
@@ -106,7 +110,7 @@ foreach ( $GLOBALS['wp_filter'] as $hook => $callbacks ) {
 	}
 	foreach ( $callbacks->callbacks as $entries ) {
 		foreach ( $entries as $entry ) {
-			if ( ! is_callable( $entry['function'], false, $name ) ) {
+			if ( ! is_callable( $entry['function'], false, $name ) && ! ( getenv( 'LEAN_KNOWN' ) && preg_match( '~' . getenv( 'LEAN_KNOWN' ) . '~', $name ) ) ) {
 				$orphans[] = "$hook: $name";
 			}
 		}
@@ -114,6 +118,36 @@ foreach ( $GLOBALS['wp_filter'] as $hook => $callbacks ) {
 }
 check( 'no hook calls missing code' . ( $orphans ? ' (' . implode( ', ', $orphans ) . ')' : '' ), ! $orphans );
 check( 'pretty permalinks were detected', '' !== get_option( 'permalink_structure' ) );
-check( 'REST API ' . ( is_dir( ABSPATH . 'wp-includes/rest-api/endpoints' ) ? 'is loaded' : 'is gone' ), is_dir( ABSPATH . 'wp-includes/rest-api/endpoints' ) === class_exists( 'WP_REST_Server' ) );
+
+echo "What plugins expect\n";
+$response = rest_do_request( new WP_REST_Request( 'GET', '/lean-checks/v1/hello' ) );
+check( 'call its own REST route from PHP', array( 'hello' => 'world' ) === $response->get_data() );
+$response = rest_do_request( new WP_REST_Request( 'GET', '/wp/v2/posts' ) );
+check( 'WordPress routes are there only with their part', ( lean_has( 'rest-api' ) ? 200 : 404 ) === $response->get_status() );
+check( 'describe REST arguments', is_array( rest_get_endpoint_args_for_schema( array( 'properties' => array() ) ) ) );
+
+ob_start();
+wp_editor( '<b>text</b>', 'lean_field' );
+check( 'show an editor', str_contains( ob_get_clean(), 'name="lean_field"' ) );
+wp_enqueue_editor();
+wp_enqueue_media();
+check( 'ask for a table of posts', lean_has( 'classic-admin' ) || false === _get_list_table( 'WP_Posts_List_Table' ) );
+
+ob_start();
+wp_nav_menu();
+the_widget( 'Lean_Checks_Widget' );
+wp_print_font_faces();
+block_template_part( 'header' );
+ob_end_clean();
+check( 'menus, widgets, fonts and templates can be asked for', ! is_active_sidebar( 'side' ) && ! has_nav_menu( 'main' ) && null === get_block_template( 'x//y' ) );
+
+echo "Updates and themes\n";
+set_site_transient( 'update_core', (object) array( 'updates' => array( (object) array( 'response' => 'autoupdate', 'current' => '99.0' ) ), 'translations' => array() ) );
+check( 'full WordPress is not offered as an update', array() === get_site_transient( 'update_core' )->updates );
+delete_site_transient( 'update_core' );
+foreach ( wp_get_themes() as $stylesheet => $theme ) {
+	$usable = ! $theme->is_block_theme() || lean_has( 'block-themes' );
+	check( "$stylesheet can" . ( $usable ? '' : 'not' ) . ' be switched to', $usable === ( true === validate_theme_requirements( $stylesheet ) ) );
+}
 
 exit( $failures ? 1 : 0 );

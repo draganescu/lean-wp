@@ -29,6 +29,12 @@ foreach ( array( 'header', 'footer', 'sidebar', 'uncategorized', 'navigation-ove
 }
 unset( $_lean_area, $_lean_constant );
 
+// The index.php of a block theme prints nothing.
+add_filter(
+	'template_include',
+	static fn( $template ) => get_theme_file_path( 'index.php' ) === $template && wp_get_theme()->is_block_theme() ? '' : $template
+);
+
 /** Stand-in: only PHP templates are left, so the one that was found is the one to use. */
 function locate_block_template( $template, $type, array $templates ) {
 	return $template;
@@ -61,3 +67,40 @@ function get_allowed_block_template_part_areas() {
 
 /** Stand-in: a template part means nothing without block templates. */
 function _inject_theme_attribute_in_template_part_block( &$block ) {}
+
+/** Stand-in: see get_block_templates(). */
+function get_block_template( $id, $template_type = 'wp_template' ) {
+	return null;
+}
+
+/** Stand-in: a plugin can offer a template, but no theme can use it. */
+function register_block_template( $template_name, $args = array() ) {
+	return _lean_missing( 'block-themes' );
+}
+
+/** Stand-in: see register_block_template(). */
+function unregister_block_template( $template_name ) {
+	return _lean_missing( 'block-themes' );
+}
+
+/** Stand-in: see get_block_templates(). */
+function block_template_part( $part ) {}
+
+/** Stand-in: see get_block_templates(). */
+function block_header_area() {}
+
+/** Stand-in: see get_block_templates(). */
+function block_footer_area() {}
+
+/** Stand-in: see get_block_templates(). */
+function get_the_block_template_html() {
+	return '';
+}
+
+/** Stand-in: the names that current themes use. */
+function get_block_theme_folders( $theme_stylesheet = null ) {
+	return array(
+		'wp_template'      => 'templates',
+		'wp_template_part' => 'parts',
+	);
+}

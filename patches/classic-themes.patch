@@ -1,19 +1,17 @@
 diff --git a/wp-settings.php b/wp-settings.php
-index b4dd658..191c48c 100644
+index 2ca0211..083611a 100644
 --- a/wp-settings.php
 +++ b/wp-settings.php
-@@ -318,2 +318,3 @@ require ABSPATH . WPINC . '/class-wp-icons-registry.php';
+@@ -319,7 +319,11 @@ require ABSPATH . WPINC . '/class-wp-icons-registry.php';
  require ABSPATH . WPINC . '/icons.php';
-+if ( is_file( ABSPATH . WPINC . '/widgets.php' ) ) {
- require ABSPATH . WPINC . '/widgets.php';
-@@ -323,2 +324,3 @@ require ABSPATH . WPINC . '/nav-menu-template.php';
+-require ABSPATH . WPINC . '/widgets.php';
++if ( lean_has( 'classic-themes' ) ) {
++	require ABSPATH . WPINC . '/widgets.php';
++}
+ require ABSPATH . WPINC . '/class-wp-widget.php';
+ require ABSPATH . WPINC . '/class-wp-widget-factory.php';
++if ( lean_has( 'classic-themes' ) ) {
+ require ABSPATH . WPINC . '/nav-menu-template.php';
  require ABSPATH . WPINC . '/nav-menu.php';
 +}
- if ( is_file( ABSPATH . WPINC . '/admin-bar.php' ) ) {
-@@ -721,3 +723,5 @@ $GLOBALS['wp'] = new WP();
-  */
--$GLOBALS['wp_widget_factory'] = new WP_Widget_Factory();
-+if ( class_exists( 'WP_Widget_Factory' ) ) {
-+	$GLOBALS['wp_widget_factory'] = new WP_Widget_Factory();
-+}
- 
+ if ( lean_has( 'classic-admin' ) ) {

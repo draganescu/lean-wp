@@ -1,21 +1,32 @@
 #!/usr/bin/env bash
 # Builds a throwaway site from a cut, installs it on SQLite and runs the checks.
-# Usage: tests/run.sh <cut-dir> [package...]
-# The packages that they require come along.
+# Usage: tests/run.sh <cut-or-dist-dir> [plugin-or-theme...]
+#
+# The directory is one from bin/cut.php or one from bin/pack.php. Names are the ones in manifest.json. What they
+# require comes along. "all" stands for all of them, and a name with a minus takes away that one and what requires it.
+#
+# PORT sets the port. EXTRA is a list of directories, separated by spaces, with other plugins to activate as well.
+# If tests/ has a file with the name of such a plugin, it runs too.
+# KNOWN is a regular expression for the problems that those plugins have on full WordPress too.
 set -euo pipefail
 
-cut=$(realpath "${1:?Usage: tests/run.sh <cut-dir> [package...]}")
+cut=$(realpath "${1:?Usage: tests/run.sh <cut-or-dist-dir> [plugin-or-theme...]}")
 shift
 here=$(cd "$(dirname "$0")" && pwd)
 port=${PORT:-8099}
-sqlite_version=v3.2.1
+# SQLite plugin 3.2.1
+sqlite_commit=6f2eb496b557901d0da05dc8403e6a0e7fd3a944
 
 work=$(mktemp -d)
 server=
+export LEAN_URL="http://127.0.0.1:$port"
+export LEAN_LOG="$work/debug.log"
+export LEAN_KNOWN=${KNOWN:-}
 cleanup() {
 	status=$?
 	if [ -n "$server" ]; then kill "$server" 2>/dev/null || true; fi
 	# A page can answer correctly and still hide a warning, so the log has to be empty too.
+	if [ -n "$LEAN_KNOWN" ] && [ -f "$LEAN_LOG" ]; then sed -i -E "\\~$LEAN_KNOWN~d" "$LEAN_LOG"; fi
 	if [ -s "$LEAN_LOG" ]; then
 		echo "PHP reported problems:"
 		sort "$LEAN_LOG" | uniq -c | head -20
@@ -26,39 +37,70 @@ cleanup() {
 	rm -rf "${work:?}"
 	exit "$status"
 }
-
-export LEAN_URL="http://127.0.0.1:$port"
-export LEAN_LOG="$work/debug.log"
 trap cleanup EXIT
 
-site="$work/site"
+if (exec 3<>"/dev/tcp/127.0.0.1/$port") 2>/dev/null; then
+	echo "Port $port is in use. Set PORT to another one."
+	exit 1
+fi
 
+if [ -f "$cut/lean-core.zip" ]; then
+	mkdir -p "$work/cut/plugins" "$work/cut/themes"
+	unzip -q "$cut/lean-core.zip" -d "$work/cut"
+	mv "$work/cut/wordpress" "$work/cut/core"
+	jq -r '.items[] | "\(.kind)s \(.asset)"' "$cut/manifest.json" | while read -r kind asset; do
+		unzip -q "$cut/$asset" -d "$work/cut/$kind"
+	done
+	cp "$cut/manifest.json" "$work/cut/"
+	cut="$work/cut"
+fi
+
+# Lines of "kind name main-file", with requirements first.
 # shellcheck disable=SC2016
-packages=$(php -r '
-	$requires = array_column( json_decode( file_get_contents( $argv[1] ), true )["packages"], "requires", "name" );
-	$packages = array_slice( $argv, 2 );
-	for ( $i = 0; $i < count( $packages ); $i++ ) {
-		isset( $requires[ $packages[ $i ] ] ) || exit( 1 );
-		$packages = array_values( array_unique( array_merge( $packages, $requires[ $packages[ $i ] ] ) ) );
+items=$(php -r '
+	$items = array_column( json_decode( file_get_contents( $argv[1] ), true )["items"], null, "name" );
+	$names = array_slice( $argv, 2 );
+	$minus = array_map( static fn( $name ) => substr( $name, 1 ), array_filter( $names, static fn( $name ) => "-" === $name[0] ) );
+	$names = array_filter( $names, static fn( $name ) => "-" !== $name[0] );
+	$names = in_array( "all", $names, true ) ? array_keys( $items ) : array_values( $names );
+	foreach ( $items as $name => $item ) {
+		if ( array_intersect( $item["requires"], $minus ) ) {
+			$minus[] = $name;
+		}
 	}
-	echo implode( " ", $packages );
-' "$cut/manifest.json" "$@") || { echo "There is no such package: $*"; exit 1; }
+	$names = array_values( array_diff( $names, $minus ) );
+	for ( $i = 0; $i < count( $names ); $i++ ) {
+		isset( $items[ $names[ $i ] ] ) || exit( 1 );
+		$names = array_values( array_unique( array_merge( $names, $items[ $names[ $i ] ]["requires"] ) ) );
+	}
+	foreach ( $items as $name => $item ) {
+		if ( in_array( $name, $names, true ) ) {
+			echo $item["kind"], " ", $name, " ", $item["main"] ?? "-", "\n";
+		}
+	}
+' "$cut/manifest.json" "$@") || { echo "One of these does not exist: $*"; exit 1; }
 
-echo "== lean core${packages:+ with $packages}"
+site="$work/site"
+echo "== lean core${items:+ with $(cut -d' ' -f2 <<< "$items" | xargs)}"
 cp -R "$cut/core" "$site"
-for package in $packages; do
-	cp -R "$cut/packages/$package/." "$site/"
-done
+plugins=()
+while read -r kind name main; do
+	if [ -z "$kind" ]; then continue; fi
+	cp -R "$cut/${kind}s/$name" "$site/wp-content/${kind}s/"
+	if [ "$kind" = plugin ]; then plugins+=("$main"); fi
+done <<< "$items"
 
-git -c advice.detachedHead=false clone --quiet --depth 1 --branch "$sqlite_version" \
-	https://github.com/WordPress/sqlite-database-integration.git "$work/sqlite"
-plugin="$site/wp-content/plugins/sqlite-database-integration"
-mkdir -p "$plugin" "$site/wp-content/mu-plugins"
+git init --quiet "$work/sqlite"
+git -C "$work/sqlite" fetch --quiet --depth 1 https://github.com/WordPress/sqlite-database-integration.git "$sqlite_commit"
+git -C "$work/sqlite" -c advice.detachedHead=false checkout --quiet FETCH_HEAD
+sqlite="$site/wp-content/plugins/sqlite-database-integration"
+mkdir -p "$sqlite" "$site/wp-content/mu-plugins"
 # -L because the plugin links to a sibling package.
-cp -RL "$work/sqlite/packages/plugin-sqlite-database-integration/." "$plugin/"
-cp "$plugin/db.copy" "$site/wp-content/db.php"
+cp -RL "$work/sqlite/packages/plugin-sqlite-database-integration/." "$sqlite/"
+cp "$sqlite/db.copy" "$site/wp-content/db.php"
 cp "$here/wp-config.php" "$site/"
 cp "$here/mu-plugins/checks.php" "$site/wp-content/mu-plugins/"
+cp -R "$here/theme" "$site/wp-content/themes/checks"
 
 php -S "127.0.0.1:$port" -t "$site" > "$work/server.log" 2>&1 &
 server=$!
@@ -69,10 +111,35 @@ done
 
 # The server is already running because the installer asks it which permalinks work.
 php "$here/install.php" "$site" > "$work/credentials.json"
+
+if [ "${#plugins[@]}" -gt 0 ]; then
+	php "$here/activate.php" "$site" on "${plugins[@]}"
+fi
+for extra in ${EXTRA:-}; do
+	name=$(basename "$extra")
+	cp -R "$extra" "$site/wp-content/plugins/$name"
+	main=$(cd "$site/wp-content/plugins" && grep -lE '^[ *]*Plugin Name:' "$name"/*.php | head -1)
+	echo "== $name"
+	php "$here/activate.php" "$site" on "$main"
+	if [ -f "$here/$name.php" ]; then php "$here/$name.php" "$site"; fi
+done
+
 php "$here/content.php" "$site"
 php "$here/check.php" "$LEAN_URL" "$work/credentials.json" "$site"
 
 if [ -f "$site/wp-includes/ms-settings.php" ]; then
 	php "$here/network.php" "$site"
 	php "$here/check-network.php" "$site" "$work/credentials.json"
+	rm "$site/lean-network"
+fi
+
+if [ "${#plugins[@]}" -gt 0 ]; then
+	php "$here/activate.php" "$site" off "${plugins[@]}"
+	if ! diff -rq -x wp-content -x wp-config.php "$cut/core" "$site"; then
+		echo "  FAIL  deactivating leaves lean core as it was"
+		exit 1
+	fi
+	echo "  ok    deactivating leaves lean core as it was"
+	php "$here/check.php" "$LEAN_URL" "$work/credentials.json" "$site" > "$work/after.log" || { cat "$work/after.log"; exit 1; }
+	echo "  ok    and it passes the checks of lean core again"
 fi

@@ -17,10 +17,18 @@ _lean_remove_hooks(
 	)
 );
 
+// Taxonomies add an action to admin-ajax.php, whose code only the admin has.
+$_lean_remove_ajax = static function ( $taxonomy ) {
+	remove_action( "wp_ajax_add-$taxonomy", '_wp_ajax_add_hierarchical_term' );
+};
+array_map( $_lean_remove_ajax, get_taxonomies() );
+add_action( 'registered_taxonomy', $_lean_remove_ajax );
+unset( $_lean_remove_ajax );
+
 /** Stand-in: there is no toolbar to show or hide. */
 function show_admin_bar( $show ) {}
 
-/** Stand-in: the toolbar never shows. */
+/** Stand-in: the toolbar never shows, so the show_admin_bar filter does not run. */
 function is_admin_bar_showing() {
 	return false;
 }
