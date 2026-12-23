@@ -17,7 +17,7 @@ Install lean core as you would install WordPress. Then put the plugins you want 
 
 A plugin puts its files back at their original paths when you activate it, and takes them away when you deactivate it. Core uses them from the next request on. So other plugins find each file, class and address where they expect it. For this, PHP needs to be able to write to the WordPress directory.
 
-A new lean core has no web pages, no sign-in screen, no admin and no web API. Add a theme and the plugins you need before you use it, or manage it from PHP or WP-CLI.
+A new lean core has no web pages, no sign-in screen, no admin and no web API. Add a theme and the plugins you need before you use it.
 
 ### Versions
 
@@ -52,7 +52,7 @@ Lean core is for plugins and themes that work with WordPress 7.2 or later. It ke
 
 - A REST route answers only with `lean-rest-api`. That includes the HTTP server of the MCP Adapter.
 - Widgets and classic menus show only with `lean-classic-themes`.
-- Admin screens and `wp_editor()` need `lean-classic-admin`.
+- Admin screens need `lean-classic-admin`, and the classic editor (`wp_editor()`) needs `lean-classic-editor`.
 - A site that is already a multisite network needs `lean-multisite`. It stops without it.
 - `admin-ajax.php` and `admin-post.php` are in core, for the actions of plugins. The actions of WordPress itself come with `lean-classic-admin`.
 

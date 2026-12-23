@@ -47,7 +47,8 @@ jobs:
           - name: Everything
             run: tests/run.sh build/release all
           - name: The admin with a classic and a block theme
-            run: tests/run.sh build/release lean-classic-admin twentytwentyone twentytwentyfive
+            theme: true
+            run: tests/run.sh build/release lean-classic-admin twentytwentyfive
           - name: Each plugin alone
             run: tests/each.sh build/release alone
           - name: Everything but one plugin
@@ -71,6 +72,12 @@ jobs:
         with:
           name: release
           path: build/release
+      - name: Get a classic theme, because WordPress comes without one
+        if: matrix.theme
+        run: |
+          git clone --quiet --depth 1 --branch 7.2 --filter=blob:none --sparse https://github.com/WordPress/WordPress.git build/mirror
+          git -C build/mirror sparse-checkout set wp-content/themes/twentytwentyone
+          echo "EXTRA=$PWD/build/mirror/wp-content/themes/twentytwentyone" >> "$GITHUB_ENV"
       - name: Get WooCommerce 11.4.1
         if: matrix.woocommerce
         run: |

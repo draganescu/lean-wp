@@ -296,10 +296,8 @@ if ( has( 'classic-admin' ) ) {
 	check( 'sign in', 302 === $response['status'] && count( $cookies[1] ) > 1, $response );
 
 	$screens = array( 'index.php', 'edit.php', 'post-new.php', 'post.php?post=1&action=edit&lean_classic_editor=1', 'upload.php', 'edit-comments.php', 'themes.php', 'plugins.php', 'users.php', 'options-general.php' );
-	$classic = array_search( 'classic', $themes, true );
-	if ( $classic ) {
-		array_push( $screens, "widgets.php?lean_theme=$classic", "nav-menus.php?action=edit&menu=0&lean_theme=$classic", "customize.php?lean_theme=$classic" );
-	}
+	$classic = array_search( 'classic', $themes, true ) ?: 'checks';
+	array_push( $screens, "widgets.php?lean_theme=$classic", "nav-menus.php?action=edit&menu=0&lean_theme=$classic", "customize.php?lean_theme=$classic" );
 	$block = array_search( 'block', $themes, true );
 	if ( $block ) {
 		$screens[] = "site-editor.php?p=%2F&lean_theme=$block";

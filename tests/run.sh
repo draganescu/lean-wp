@@ -5,7 +5,7 @@
 # The directory is one from bin/cut.php or one from bin/pack.php. Names are the ones in manifest.json. What they
 # require comes along. "all" stands for all of them, and a name with a minus takes away that one and what requires it.
 #
-# PORT sets the port. EXTRA is a list of directories, separated by spaces, with other plugins to activate as well.
+# PORT sets the port. EXTRA is a list of directories, separated by spaces, with other plugins to activate and themes to add.
 # If tests/ has a file with the name of such a plugin, it runs too.
 # KNOWN is a regular expression for the problems that those plugins have on full WordPress too.
 set -euo pipefail
@@ -117,6 +117,10 @@ if [ "${#plugins[@]}" -gt 0 ]; then
 fi
 for extra in ${EXTRA:-}; do
 	name=$(basename "$extra")
+	if [ -f "$extra/style.css" ]; then
+		cp -R "$extra" "$site/wp-content/themes/"
+		continue
+	fi
 	cp -R "$extra" "$site/wp-content/plugins/$name"
 	main=$(cd "$site/wp-content/plugins" && grep -lE '^[ *]*Plugin Name:' "$name"/*.php | head -1)
 	echo "== $name"
