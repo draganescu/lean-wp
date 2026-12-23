@@ -1,0 +1,72 @@
+<?php
+
+namespace Lean\Setup;
+
+/**
+ * The release that setup installs from: lean core and its parts, as manifest.json lists them.
+ */
+class Release {
+	public function __construct( private State $state ) {}
+
+	/**
+	 * The manifest, fetched once per setup so that the plan and the run use the same release.
+	 *
+	 * @return array{version: string, core: string, parts: array<string, array{title: string, type: string, requires: string[], source: string}>}
+	 */
+	public function manifest(): array {
+		$saved = $this->state->get()['manifest'];
+		if ( $saved ) {
+			return $saved;
+		}
+
+		$base = rtrim( config()['release'], '/' );
+		$raw  = json_decode( self::fetch( "$base/manifest.json" ), true );
+		if ( empty( $raw['version'] ) || empty( $raw['core']['asset'] ) || empty( $raw['items'] ) ) {
+			throw new Setup_Error( 'The release has no usable manifest.json.' );
+		}
+		// "latest" may move to a newer release during setup, so later downloads name the release itself.
+		$base = preg_replace( '~/releases/latest/download$~', '/releases/download/' . rawurlencode( $raw['version'] ), $base );
+
+		$parts = array();
+		foreach ( $raw['items'] as $item ) {
+			$parts[ $item['name'] ] = array(
+				'title'    => $item['title'] ?? $item['name'],
+				'type'     => $item['kind'],
+				'requires' => $item['requires'] ?? array(),
+				'source'   => $base . '/' . $item['asset'],
+			);
+		}
+		$manifest = array(
+			'version' => $raw['wordpress'] ?? $raw['version'],
+			'core'    => $base . '/' . $raw['core']['asset'],
+			'parts'   => $parts,
+		);
+		$this->state->update( fn( $state ) => array_merge( $state, array( 'manifest' => $manifest ) ) );
+		return $manifest;
+	}
+
+	/** Downloads a small document, or a file when $to is given. */
+	public static function fetch( string $url, string $to = '' ): string {
+		$curl = curl_init( $url );
+		$file = $to ? fopen( $to, 'wb' ) : null;
+		curl_setopt_array(
+			$curl,
+			array(
+				CURLOPT_FOLLOWLOCATION => true,
+				CURLOPT_FAILONERROR    => true,
+				CURLOPT_CONNECTTIMEOUT => 10,
+				CURLOPT_TIMEOUT        => $to ? 300 : 20,
+				CURLOPT_USERAGENT      => 'lean-wp-setup/' . VERSION,
+			) + ( $file ? array( CURLOPT_FILE => $file ) : array( CURLOPT_RETURNTRANSFER => true ) )
+		);
+		$result = curl_exec( $curl );
+		$error  = curl_error( $curl );
+		if ( $file ) {
+			fclose( $file );
+		}
+		if ( false === $result ) {
+			throw new Setup_Error( 'Could not download ' . strtok( $url, '?' ) . ": $error" );
+		}
+		return $to ? $to : $result;
+	}
+}

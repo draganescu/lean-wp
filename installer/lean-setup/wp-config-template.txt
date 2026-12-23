@@ -1,0 +1,26 @@
+<?php
+/**
+ * The configuration of this WordPress site. Setup wrote it.
+ */
+
+// The database is a file in wp-content/database, so these names connect to nothing.
+define( 'DB_NAME', 'wordpress' );
+define( 'DB_USER', '' );
+define( 'DB_PASSWORD', '' );
+define( 'DB_HOST', '' );
+define( 'DB_CHARSET', 'utf8mb4' );
+define( 'DB_COLLATE', '' );
+define( 'DB_ENGINE', 'sqlite' );
+
+/* KEYS */
+$table_prefix = 'wp_';
+
+define( 'WP_DEBUG', false );
+
+// WordPress updates itself from wordpress.org, and that would bring back everything lean core leaves out.
+define( 'WP_AUTO_UPDATE_CORE', false );
+
+if ( ! defined( 'ABSPATH' ) ) {
+	define( 'ABSPATH', __DIR__ . '/' );
+}
+require_once ABSPATH . 'wp-settings.php';

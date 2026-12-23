@@ -1,0 +1,190 @@
+<?php
+/**
+ * Installs the site that the blueprint describes. blueprint_run starts it in its own process.
+ *
+ * Everything happens in a folder with a random name. The site moves to its place, and becomes
+ * reachable, only when all of it worked.
+ */
+
+namespace Lean\Setup;
+
+if ( 'cli' !== PHP_SAPI ) {
+	exit;
+}
+
+require __DIR__ . '/setup.php';
+
+use WordPress\Blueprints\DataReference\DataReference;
+use WordPress\Blueprints\ProgressObserver;
+use WordPress\Blueprints\Runner;
+use WordPress\Blueprints\RunnerConfiguration;
+
+set_time_limit( 0 );
+$state = new State( __DIR__ );
+$tools = new Tools( $state, new Plan( new Release( $state ) ), dirname( __DIR__ ) );
+$setup = $state->get();
+if ( 'running' !== $setup['phase'] ) {
+	exit;
+}
+
+/** Records progress, which setup_status and the screen show. */
+function report( float $percent, string $step ): void {
+	global $state;
+	static $last = '';
+	static $time = 0;
+	if ( $step === $last && time() - $time < 2 ) {
+		return;
+	}
+	$state->update(
+		function ( $setup ) use ( $percent, $step, $last ) {
+			$setup['run']['percent'] = max( $setup['run']['percent'], (int) $percent );
+			$setup['run']['beat']    = time();
+			if ( $step !== $last && '' !== $step ) {
+				$setup['run']['step']  = $step;
+				$setup['run']['log'][] = $step;
+			}
+			return $setup;
+		}
+	);
+	$last = $step;
+	$time = time();
+}
+
+/** Runs one of the scripts that need WordPress loaded. */
+function in_wordpress( string $script, string $site, array $data ): void {
+	$process = proc_open(
+		array( Tools::php(), __DIR__ . "/$script", $site ),
+		array( array( 'pipe', 'r' ), array( 'pipe', 'w' ), array( 'redirect', 1 ) ),
+		$pipes
+	);
+	fwrite( $pipes[0], json_encode( $data ) );
+	fclose( $pipes[0] );
+	$output = stream_get_contents( $pipes[1] );
+	if ( 0 !== proc_close( $process ) ) {
+		throw new Setup_Error( trim( strip_tags( mb_substr( $output, -600 ) ) ) ?: "$script failed." );
+	}
+}
+
+/** Unpacks a zip and returns the folder inside it that holds $file. */
+function unpack_zip( string $zip, string $to, string $file ): string {
+	$archive = new \ZipArchive();
+	if ( true !== $archive->open( $zip ) || ! $archive->extractTo( $to ) ) {
+		throw new Setup_Error( 'Could not unpack ' . basename( $zip ) . '.' );
+	}
+	$archive->close();
+	foreach ( array_merge( array( $to ), glob( "$to/*", GLOB_ONLYDIR ) ) as $folder ) {
+		if ( is_file( "$folder/$file" ) ) {
+			return $folder;
+		}
+	}
+	throw new Setup_Error( basename( $zip ) . " does not contain $file." );
+}
+
+function remove( string $path ): void {
+	if ( is_dir( $path ) && ! is_link( $path ) ) {
+		foreach ( array_diff( scandir( $path ), array( '.', '..' ) ) as $entry ) {
+			remove( "$path/$entry" );
+		}
+		rmdir( $path );
+	} elseif ( file_exists( $path ) || is_link( $path ) ) {
+		unlink( $path );
+	}
+}
+
+/** Moves the finished site into place. index.php goes last, because it switches setup off. */
+function move_into_place( string $site, string $root, callable $before_switch ): void {
+	$moved = array();
+	try {
+		foreach ( array_diff( scandir( $site ), array( '.', '..', 'index.php' ) ) as $entry ) {
+			if ( file_exists( "$root/$entry" ) || ! rename( "$site/$entry", "$root/$entry" ) ) {
+				throw new Setup_Error( "Could not put $entry in place." );
+			}
+			$moved[] = $entry;
+		}
+		$before_switch();
+		if ( ! rename( "$site/index.php", "$root/index.php" ) ) {
+			throw new Setup_Error( 'Could not put index.php in place.' );
+		}
+	} catch ( \Throwable $error ) {
+		foreach ( $moved as $entry ) {
+			rename( "$root/$entry", "$site/$entry" );
+		}
+		throw $error;
+	}
+}
+
+$work = __DIR__ . '/build-' . bin2hex( random_bytes( 16 ) );
+try {
+	putenv( 'PHP_BINARY=' . Tools::php() );
+	putenv( 'PATH=' . dirname( Tools::php() ) . PATH_SEPARATOR . getenv( 'PATH' ) );
+	$manifest  = $tools->plan->release->manifest();
+	$blueprint = $tools->plan->blueprint( $setup );
+	mkdir( $work, 0755 );
+	file_put_contents( "$work/.htaccess", "Require all denied\n" );
+
+	report( 1, "Downloading lean WordPress $manifest[version]" );
+	$site = unpack_zip( Release::fetch( $manifest['core'], "$work/core.zip" ), "$work/core", 'wp-load.php' );
+
+	report( 10, 'Downloading the SQLite database driver' );
+	$sqlite  = unpack_zip( Release::fetch( config()['sqlite'], "$work/sqlite.zip" ), "$work/sqlite", 'db.copy' );
+	$plugins = "$site/wp-content/plugins";
+	is_dir( $plugins ) || mkdir( $plugins, 0755, true );
+	rename( $sqlite, "$plugins/sqlite-database-integration" );
+	copy( "$plugins/sqlite-database-integration/db.copy", "$site/wp-content/db.php" );
+
+	report( 15, 'Installing WordPress' );
+	$keys = '';
+	foreach ( array( 'AUTH_KEY', 'SECURE_AUTH_KEY', 'LOGGED_IN_KEY', 'NONCE_KEY', 'AUTH_SALT', 'SECURE_AUTH_SALT', 'LOGGED_IN_SALT', 'NONCE_SALT' ) as $name ) {
+		$keys .= "define( '$name', '" . bin2hex( random_bytes( 32 ) ) . "' );\n";
+	}
+	file_put_contents( "$site/wp-config.php", str_replace( '/* KEYS */', $keys, file_get_contents( __DIR__ . '/wp-config-template.txt' ) ) );
+	in_wordpress( 'install.php', $site, array( 'url' => rtrim( $setup['site_url'], '/' ) ) );
+
+	report( 20, 'Applying the blueprint' );
+	require 'phar://' . __DIR__ . '/blueprints.phar/vendor/autoload.php';
+	$progress = new ProgressObserver(
+		function ( $percent, $caption ) {
+			report( 20 + $percent * 0.7, trim( (string) $caption ) );
+		}
+	);
+	$runner = ( new RunnerConfiguration() )
+		->set_blueprint( $blueprint )
+		->set_execution_mode( Runner::EXECUTION_MODE_APPLY_TO_EXISTING_SITE )
+		->set_target_site_root( $site )
+		->set_target_site_url( $setup['site_url'] )
+		->set_database_engine( 'sqlite' )
+		->set_wp_cli_reference( DataReference::create( config()['wp_cli'] ) )
+		->set_progress_observer( $progress );
+	( new Runner( $runner ) )->run();
+
+	report( 92, 'Checking the site' );
+	in_wordpress( 'finish.php', $site, array( 'root' => dirname( __DIR__ ), 'theme' => '' !== $setup['choices']['theme'] ) );
+
+	report( 97, 'Putting the site in place' );
+	move_into_place(
+		$site,
+		dirname( __DIR__ ),
+		function () use ( $state ) {
+			$state->update(
+				function ( $setup ) {
+					$setup['phase']          = 'done';
+					$setup['run']['percent'] = 100;
+					$setup['run']['step']    = 'Installed';
+					$setup['run']['log'][]   = 'Installed';
+					return $setup;
+				}
+			);
+		}
+	);
+} catch ( \Throwable $error ) {
+	$reasons = array();
+	for ( $cause = $error; $cause; $cause = $cause->getPrevious() ) {
+		// A failed script reports its command first and the cause last. PHP names the cause in its "Fatal error" line.
+		$message   = str_replace( $work . '/', '', $cause->getMessage() );
+		$message   = preg_match( '/PHP Fatal error:\s*(.+?)(?=\s*(?:Stack trace:|$))/s', $message, $match ) ? $match[1] : $message;
+		$reasons[] = mb_substr( trim( $message ), 0, 800 );
+	}
+	$tools->fail( implode( ' ', array_unique( $reasons ) ) );
+} finally {
+	remove( $work );
+}

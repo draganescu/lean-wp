@@ -1,0 +1,18 @@
+<?php
+/**
+ * Plugin Name: Setup: waiting for an owner
+ * Description: Keeps the setup screen open until someone owns this site, then deletes itself.
+ */
+
+if ( 'cli' !== PHP_SAPI && is_file( ABSPATH . 'lean-setup/setup.php' ) ) {
+	require_once ABSPATH . 'lean-setup/setup.php';
+	add_action(
+		'init',
+		function () {
+			if ( Lean\Setup\wants_request() ) {
+				Lean\Setup\serve( untrailingslashit( ABSPATH ) );
+			}
+		},
+		1
+	);
+}

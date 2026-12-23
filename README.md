@@ -76,6 +76,24 @@ Without the package, such a plugin can stop the site.
 
 The patches fit WordPress 7.1 and 7.2. If a new release changes the lines around them, the cut stops.
 
+## The installer
+
+`installer/` sets up a new site from a release of this repository. The person opens the site in a browser, and their AI agent plans it with them.
+
+1. Put the contents of `lean-installer.zip` in an empty web folder and open its address. The browser that presses Start owns the setup.
+2. The screen shows an MCP address. Any agent that speaks MCP can use it without signing in, because the address holds a key. The person can also plan the site on the screen, without an agent.
+3. The plan is a [blueprint](https://github.com/WordPress/php-toolkit): the title, options, a theme and plugins. It never holds code to run. Plugins come from the release, wordpress.org or GitHub.
+4. The person or the agent starts the run. It installs lean core, then the blueprint runner of php-toolkit does the rest in a separate folder. The site moves into place only if everything worked.
+5. The person creates the owner's account. Both keys stop working and the installer deletes itself.
+
+Only the person can approve code from GitHub, switch on agent access to the finished site, or become the owner.
+
+The server needs PHP 8.1 or later with SQLite, a command-line PHP that the web server may start, and a folder that PHP can write to. A host that prepares sites can set `setup_key` in `lean-setup/config.php`, so that no one else can press Start first.
+
+`installer/lean-github-plugins` is an ordinary plugin that the installer starts with. It adds plugins from GitHub, either a repository that is one plugin or one plugin out of a release that holds many, such as the releases of this repository. It also offers updates for plugins and themes with `Update URI: https://github.com/owner/repo`.
+
+`bin/package-installer.sh 7.2.0 <dir>` builds both zips. `php tests/installer.php <dir>` installs a site from a folder that holds the assets of a release, with the test in the place of the person and the agent.
+
 ## What is checked
 
 - `bin/cut.php` stops if a rule no longer matches anything or a patch no longer fits, because that means WordPress changed something.
