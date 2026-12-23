@@ -28,5 +28,9 @@ jobs:
       - run: php bin/verify.php build/wordpress build/cut
       - name: Check lean core
         run: tests/run.sh build/cut
+      - name: Check lean core with the REST API
+        run: tests/run.sh build/cut rest-api
       - name: Check lean core with the admin
-        run: tests/run.sh build/cut classic-admin local-sign-in scripts
+        run: tests/run.sh build/cut classic-admin local-sign-in rest-api scripts
+      - name: Check every package together
+        run: tests/run.sh build/cut $(ls build/cut/packages)

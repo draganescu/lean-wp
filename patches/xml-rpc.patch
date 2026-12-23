@@ -1,0 +1,63 @@
+diff --git a/wp-admin/includes/upgrade.php b/wp-admin/includes/upgrade.php
+index 5aadc22..fd00caa 100644
+--- a/wp-admin/includes/upgrade.php
++++ b/wp-admin/includes/upgrade.php
+@@ -546,2 +546,8 @@ function wp_install_maybe_enable_pretty_permalinks() {
+ 
++		// Without the optional XML-RPC package there is no such header, so look for the short link of the post.
++		if ( ! is_file( ABSPATH . 'xmlrpc.php' ) && $first_post ) {
++			$link_header       = implode( ', ', (array) wp_remote_retrieve_header( $response, 'link' ) );
++			$pretty_permalinks = str_contains( $link_header, '<' . wp_get_shortlink( $first_post->ID ) . '>' );
++		}
++
+ 		if ( $pretty_permalinks ) {
+diff --git a/wp-includes/class-wp.php b/wp-includes/class-wp.php
+index bb8b08b..b7760ca 100644
+--- a/wp-includes/class-wp.php
++++ b/wp-includes/class-wp.php
+@@ -543,3 +543,3 @@ class WP {
+ 			// Only set X-Pingback for single posts that allow pings.
+-			if ( $post && pings_open( $post ) ) {
++			if ( $post && pings_open( $post ) && is_file( ABSPATH . 'xmlrpc.php' ) ) {
+ 				$headers['X-Pingback'] = get_bloginfo( 'pingback_url', 'display' );
+diff --git a/wp-includes/comment.php b/wp-includes/comment.php
+index 6a1641c..31ee918 100644
+--- a/wp-includes/comment.php
++++ b/wp-includes/comment.php
+@@ -3629,2 +3629,7 @@ function wp_maybe_disable_xmlrpc_pingback_for_environment( $methods ) {
+ function pingback( $content, $post ) {
++	// XML-RPC is an optional package.
++	if ( ! is_file( ABSPATH . 'xmlrpc.php' ) ) {
++		return array();
++	}
++
+ 	require_once ABSPATH . WPINC . '/class-IXR.php';
+@@ -3805,2 +3810,7 @@ function trackback( $trackback_url, $title, $excerpt, $post_id ) {
+ function weblog_ping( $server = '', $path = '' ) {
++	// XML-RPC is an optional package.
++	if ( ! is_file( ABSPATH . 'xmlrpc.php' ) ) {
++		return;
++	}
++
+ 	require_once ABSPATH . WPINC . '/class-IXR.php';
+diff --git a/wp-includes/default-filters.php b/wp-includes/default-filters.php
+index 3c1234f..cb03e46 100644
+--- a/wp-includes/default-filters.php
++++ b/wp-includes/default-filters.php
+@@ -359,3 +359,5 @@ add_action( 'wp_head', 'feed_links', 2 );
+ add_action( 'wp_head', 'feed_links_extra', 3 );
+-add_action( 'wp_head', 'rsd_link' );
++if ( is_file( ABSPATH . 'xmlrpc.php' ) ) {
++	add_action( 'wp_head', 'rsd_link' );
++}
+ add_action( 'wp_head', 'locale_stylesheet' );
+diff --git a/wp-includes/functions.php b/wp-includes/functions.php
+index c61bdda..01d0d1b 100644
+--- a/wp-includes/functions.php
++++ b/wp-includes/functions.php
+@@ -915,5 +915,2 @@ function do_enclose( $content, $post ) {
+ 
+-	// @todo Tidy this code and make the debug code optional.
+-	require_once ABSPATH . WPINC . '/class-IXR.php';
+-
+ 	$post = get_post( $post );

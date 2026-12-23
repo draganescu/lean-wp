@@ -1,0 +1,58 @@
+diff --git a/wp-includes/default-filters.php b/wp-includes/default-filters.php
+index 3c1234f..7b8303a 100644
+--- a/wp-includes/default-filters.php
++++ b/wp-includes/default-filters.php
+@@ -336,5 +336,8 @@ add_filter( 'http_request_host_is_external', 'allowed_http_request_hosts', 10, 2
+ // REST API filters.
+-add_action( 'xmlrpc_rsd_apis', 'rest_output_rsd' );
+-add_action( 'wp_head', 'rest_output_link_wp_head', 10, 0 );
+-add_action( 'template_redirect', 'rest_output_link_header', 11, 0 );
++// Without the optional REST API package, do not point to it or answer for it.
++if ( is_file( ABSPATH . WPINC . '/rest-api/class-wp-rest-server.php' ) ) {
++	add_action( 'xmlrpc_rsd_apis', 'rest_output_rsd' );
++	add_action( 'wp_head', 'rest_output_link_wp_head', 10, 0 );
++	add_action( 'template_redirect', 'rest_output_link_header', 11, 0 );
++}
+ add_action( 'auth_cookie_malformed', 'rest_cookie_collect_status' );
+@@ -558,3 +561,5 @@ add_action( 'edit_user_created_user', 'wp_send_new_user_notifications', 10, 2 );
+ // REST API actions.
+-add_action( 'init', 'rest_api_init' );
++if ( is_file( ABSPATH . WPINC . '/rest-api/class-wp-rest-server.php' ) ) {
++	add_action( 'init', 'rest_api_init' );
++}
+ add_action( 'rest_api_init', 'rest_api_default_filters', 10, 1 );
+@@ -563,3 +568,5 @@ add_filter( 'rest_pre_update_setting', 'rest_restrict_privacy_policy_page_settin
+ add_action( 'rest_api_init', 'create_initial_rest_routes', 99 );
+-add_action( 'parse_request', 'rest_api_loaded' );
++if ( is_file( ABSPATH . WPINC . '/rest-api/class-wp-rest-server.php' ) ) {
++	add_action( 'parse_request', 'rest_api_loaded' );
++}
+ 
+@@ -753,4 +760,6 @@ add_filter( 'rest_pre_serve_request', '_oembed_rest_pre_serve_request', 10, 4 );
+ 
+-add_action( 'wp_head', 'wp_oembed_add_discovery_links', 4 ); // Printed after feed_links() and feed_links_extra().
+-add_action( 'wp_head', 'wp_oembed_add_discovery_links' ); // Unhooked the first time that wp_oembed_add_discovery_links() runs for back-compat.
++if ( is_file( ABSPATH . WPINC . '/rest-api/class-wp-rest-server.php' ) ) {
++	add_action( 'wp_head', 'wp_oembed_add_discovery_links', 4 ); // Printed after feed_links() and feed_links_extra().
++	add_action( 'wp_head', 'wp_oembed_add_discovery_links' ); // Unhooked the first time that wp_oembed_add_discovery_links() runs for back-compat.
++}
+ add_action( 'wp_head', 'wp_oembed_add_host_js' ); // Back-compat for sites disabling oEmbed host JS by removing action.
+diff --git a/wp-settings.php b/wp-settings.php
+index a38eacc..f458b06 100644
+--- a/wp-settings.php
++++ b/wp-settings.php
+@@ -331,5 +331,9 @@ require ABSPATH . WPINC . '/rest-api.php';
+ require ABSPATH . WPINC . '/json-schema.php';
+-require ABSPATH . WPINC . '/rest-api/class-wp-rest-server.php';
++// The REST API is an optional package.
++if ( is_file( ABSPATH . WPINC . '/rest-api/class-wp-rest-server.php' ) ) {
++	require ABSPATH . WPINC . '/rest-api/class-wp-rest-server.php';
++}
+ require ABSPATH . WPINC . '/rest-api/class-wp-rest-response.php';
+ require ABSPATH . WPINC . '/rest-api/class-wp-rest-request.php';
++if ( is_file( ABSPATH . WPINC . '/rest-api/class-wp-rest-server.php' ) ) {
+ require ABSPATH . WPINC . '/rest-api/endpoints/class-wp-rest-controller.php';
+@@ -393,2 +397,3 @@ require ABSPATH . WPINC . '/rest-api/search/class-wp-rest-term-search-handler.ph
+ require ABSPATH . WPINC . '/rest-api/search/class-wp-rest-post-format-search-handler.php';
++}
+ require ABSPATH . WPINC . '/sitemaps.php';

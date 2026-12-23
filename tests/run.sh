@@ -12,13 +12,24 @@ sqlite_version=v3.2.1
 work=$(mktemp -d)
 server=
 cleanup() {
+	status=$?
 	if [ -n "$server" ]; then kill "$server" 2>/dev/null || true; fi
+	# A page can answer correctly and still hide a warning, so the log has to be empty too.
+	if [ -s "$LEAN_LOG" ]; then
+		echo "PHP reported problems:"
+		sort "$LEAN_LOG" | uniq -c | head -20
+		status=1
+	elif [ "$status" -eq 0 ]; then
+		echo "  ok    no PHP warnings"
+	fi
 	rm -rf "${work:?}"
+	exit "$status"
 }
-trap cleanup EXIT
 
 export LEAN_URL="http://127.0.0.1:$port"
 export LEAN_LOG="$work/debug.log"
+trap cleanup EXIT
+
 site="$work/site"
 
 echo "== lean core${*:+ with $*}"
@@ -37,8 +48,6 @@ cp "$plugin/db.copy" "$site/wp-content/db.php"
 cp "$here/wp-config.php" "$site/"
 cp "$here/mu-plugins/checks.php" "$site/wp-content/mu-plugins/"
 
-php "$here/install.php" "$site" > "$work/credentials.json"
-
 php -S "127.0.0.1:$port" -t "$site" > "$work/server.log" 2>&1 &
 server=$!
 for _ in $(seq 50); do
@@ -46,12 +55,7 @@ for _ in $(seq 50); do
 	sleep 0.1
 done
 
+# The server is already running because the installer asks it which permalinks work.
+php "$here/install.php" "$site" > "$work/credentials.json"
+php "$here/content.php" "$site"
 php "$here/check.php" "$LEAN_URL" "$work/credentials.json" "$site"
-
-# A page can answer correctly and still hide a warning, so the log has to be empty too.
-if [ -s "$LEAN_LOG" ]; then
-	echo "PHP reported problems:"
-	sort "$LEAN_LOG" | uniq -c | head -20
-	exit 1
-fi
-echo "  ok    no PHP warnings"

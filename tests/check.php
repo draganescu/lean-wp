@@ -1,6 +1,6 @@
 <?php
 /**
- * Checks a running site: content, permissions and extension points, plus the admin if it is there.
+ * Checks a running site over HTTP: the parts that are there work, and the others leave no trace.
  *
  * Usage: php tests/check.php <url> <credentials.json> <site-dir>
  */
@@ -63,73 +63,100 @@ function rest( string $method, string $route, ?string $user = null, ?array $data
 	return request( $method, "$url/index.php?$query", null === $data ? '' : json_encode( $data ), $headers );
 }
 
-echo "Content\n";
-$run = uniqid();
+// The post that every new site starts with.
+$response = request( 'GET', "$url/?p=1" );
+preg_match( '/^Location: (.+)$/mi', implode( "\n", $response['headers'] ), $location );
+$front   = request( 'GET', trim( $location[1] ?? "$url/?p=1" ) );
+$headers = implode( "\n", $front['headers'] );
 
-$response = rest( 'POST', '/wp/v2/genre', 'admin', array( 'name' => "Genre $run" ) );
-check( 'create a term', 201 === $response['status'], $response );
-$genre = $response['json']['id'] ?? 0;
+echo "Front\n";
+check( 'open a post', 200 === $front['status'], $front );
 
-$response = rest(
-	'POST',
-	'/wp/v2/book',
-	'admin',
-	array(
-		'title'   => "Zebra $run",
-		'content' => '<!-- wp:paragraph --><p>Hello</p><!-- /wp:paragraph -->',
-		'status'  => 'publish',
-		'genre'   => array( $genre ),
-		'meta'    => array( 'isbn' => '123' ),
-	)
-);
-check( 'create an item with a custom field', 201 === $response['status'] && '123' === ( $response['json']['meta']['isbn'] ?? '' ), $response );
-check( 'a plugin hook changes the response', true === ( $response['json']['from_hook'] ?? false ), $response );
-$book = $response['json']['id'] ?? 0;
+$has_rest    = is_file( "$site/wp-includes/rest-api/class-wp-rest-server.php" );
+$has_xml_rpc = is_file( "$site/xmlrpc.php" );
+check( $has_rest ? 'it points to the REST API' : 'it does not point to a REST API', $has_rest === str_contains( $headers, 'api.w.org' ), $front );
+check( $has_xml_rpc ? 'it points to XML-RPC' : 'it does not point to XML-RPC', $has_xml_rpc === str_contains( $headers, 'X-Pingback' ), $front );
 
-$response = rest( 'POST', "/wp/v2/book/$book", 'admin', array( 'title' => "Yak $run" ) );
-check( 'edit it', "Yak $run" === ( $response['json']['title']['raw'] ?? '' ), $response );
+if ( $has_rest ) {
+	echo "REST API: content\n";
+	$run = uniqid();
 
-$response = rest( 'GET', '/wp/v2/book', null, null, array( 'search' => "Yak $run" ) );
-check( 'find it by search', array( $book ) === array_column( $response['json'] ?? array(), 'id' ), $response );
+	$response = rest( 'POST', '/wp/v2/genre', 'admin', array( 'name' => "Genre $run" ) );
+	check( 'create a term', 201 === $response['status'], $response );
+	$genre = $response['json']['id'] ?? 0;
 
-$response = rest( 'GET', '/wp/v2/book', null, null, array( 'genre' => $genre ) );
-check( 'find it by term, with its blocks rendered', str_contains( $response['json'][0]['content']['rendered'] ?? '', 'Hello</p>' ), $response );
+	$response = rest(
+		'POST',
+		'/wp/v2/book',
+		'admin',
+		array(
+			'title'   => "Zebra $run",
+			'content' => '<!-- wp:paragraph --><p>Hello</p><!-- /wp:paragraph -->',
+			'status'  => 'publish',
+			'genre'   => array( $genre ),
+			'meta'    => array( 'isbn' => '123' ),
+		)
+	);
+	check( 'create an item with a custom field', 201 === $response['status'] && '123' === ( $response['json']['meta']['isbn'] ?? '' ), $response );
+	check( 'a plugin hook changes the response', true === ( $response['json']['from_hook'] ?? false ), $response );
+	$book = $response['json']['id'] ?? 0;
 
-$png      = base64_decode( 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==' );
-$response = request(
-	'POST',
-	"$url/index.php?rest_route=/wp/v2/media",
-	$png,
-	array(
-		'Content-Type: image/png',
-		'Content-Disposition: attachment; filename=pixel.png',
-		'Authorization: Basic ' . base64_encode( "admin:{$credentials['admin']}" ),
-	)
-);
-check( 'upload an image', 201 === $response['status'], $response );
+	$response = rest( 'POST', "/wp/v2/book/$book", 'admin', array( 'title' => "Yak $run" ) );
+	check( 'edit it', "Yak $run" === ( $response['json']['title']['raw'] ?? '' ), $response );
 
-echo "Permissions\n";
-$response = rest( 'POST', '/wp/v2/book', null, array( 'title' => 'No' ) );
-check( 'a visitor cannot create', 401 === $response['status'], $response );
+	$response = rest( 'GET', '/wp/v2/book', null, null, array( 'search' => "Yak $run" ) );
+	check( 'find it by search', array( $book ) === array_column( $response['json'] ?? array(), 'id' ), $response );
 
-$response = rest( 'POST', "/wp/v2/book/$book", 'author', array( 'title' => 'No' ) );
-check( 'an author cannot edit the work of others', 403 === $response['status'], $response );
+	$response = rest( 'GET', '/wp/v2/book', null, null, array( 'genre' => $genre ) );
+	check( 'find it by term, with its blocks rendered', str_contains( $response['json'][0]['content']['rendered'] ?? '', 'Hello</p>' ), $response );
 
-$response = rest( 'POST', '/wp/v2/book', 'author', array( 'title' => "Draft $run", 'status' => 'draft' ) );
-check( 'an author can write a draft', 201 === $response['status'], $response );
+	$png      = base64_decode( 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==' );
+	$response = request(
+		'POST',
+		"$url/index.php?rest_route=/wp/v2/media",
+		$png,
+		array(
+			'Content-Type: image/png',
+			'Content-Disposition: attachment; filename=pixel.png',
+			'Authorization: Basic ' . base64_encode( "admin:{$credentials['admin']}" ),
+		)
+	);
+	check( 'upload an image', 201 === $response['status'], $response );
 
-$response = rest( 'GET', '/wp/v2/book/' . ( $response['json']['id'] ?? 0 ) );
-check( 'a visitor cannot read a draft', 401 === $response['status'], $response );
+	echo "REST API: permissions\n";
+	$response = rest( 'POST', '/wp/v2/book', null, array( 'title' => 'No' ) );
+	check( 'a visitor cannot create', 401 === $response['status'], $response );
 
-$response = rest( 'DELETE', "/wp/v2/book/$book", 'admin', null, array( 'force' => 'true' ) );
-check( 'an administrator can delete', true === ( $response['json']['deleted'] ?? false ), $response );
+	$response = rest( 'POST', "/wp/v2/book/$book", 'author', array( 'title' => 'No' ) );
+	check( 'an author cannot edit the work of others', 403 === $response['status'], $response );
 
-echo "Extension points\n";
-$response = rest( 'GET', '/wp/v2/plugins', 'admin' );
-check( 'list plugins', 200 === $response['status'], $response );
+	$response = rest( 'POST', '/wp/v2/book', 'author', array( 'title' => "Draft $run", 'status' => 'draft' ) );
+	check( 'an author can write a draft', 201 === $response['status'], $response );
 
-$response = rest( 'GET', '/wp-abilities/v1/abilities', 'admin' );
-check( 'list abilities', 200 === $response['status'] && ! empty( $response['json'] ), $response );
+	$response = rest( 'GET', '/wp/v2/book/' . ( $response['json']['id'] ?? 0 ) );
+	check( 'a visitor cannot read a draft', 401 === $response['status'], $response );
+
+	$response = rest( 'DELETE', "/wp/v2/book/$book", 'admin', null, array( 'force' => 'true' ) );
+	check( 'an administrator can delete', true === ( $response['json']['deleted'] ?? false ), $response );
+
+	echo "REST API: extension points\n";
+	$response = rest( 'GET', '/wp/v2/plugins', 'admin' );
+	check( 'list plugins', 200 === $response['status'], $response );
+
+	$response = rest( 'GET', '/wp-abilities/v1/abilities', 'admin' );
+	check( 'list abilities', 200 === $response['status'] && ! empty( $response['json'] ), $response );
+} else {
+	$response = rest( 'GET', '/wp/v2/posts' );
+	check( 'nothing answers as a REST API', null === $response['json'], $response );
+	$response = request( 'GET', "$url/wp-json/" );
+	check( 'wp-json is not found', 404 === $response['status'], $response );
+}
+
+if ( $has_xml_rpc ) {
+	$call     = '<?xml version="1.0"?><methodCall><methodName>demo.sayHello</methodName><params/></methodCall>';
+	$response = request( 'POST', "$url/xmlrpc.php", $call, array( 'Content-Type: text/xml' ) );
+	check( 'XML-RPC answers', str_contains( $response['body'], 'Hello!' ), $response );
+}
 
 if ( is_file( "$site/wp-login.php" ) && is_file( "$site/wp-admin/index.php" ) ) {
 	echo "Admin\n";
@@ -145,11 +172,6 @@ if ( is_file( "$site/wp-login.php" ) && is_file( "$site/wp-admin/index.php" ) ) 
 	foreach ( array( 'index.php', 'edit.php', 'post-new.php', 'plugins.php', 'options-general.php' ) as $screen ) {
 		$response = request( 'GET', "$url/wp-admin/$screen", '', array( 'Cookie: ' . implode( '; ', $cookies[1] ) ) );
 		check( "open $screen", 200 === $response['status'] && str_contains( $response['body'], '</html>' ), $response );
-	}
-} else {
-	echo "No admin\n";
-	foreach ( array( 'wp-login.php', 'wp-admin/', 'xmlrpc.php' ) as $path ) {
-		check( "$path is gone", ! is_file( "$site/$path" ) && ! is_file( "$site/{$path}index.php" ) );
 	}
 }
 

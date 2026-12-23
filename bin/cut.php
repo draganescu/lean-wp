@@ -4,8 +4,9 @@
  *
  * Usage: php bin/cut.php <wordpress-dir> <output-dir>
  *
- * Every file of the release goes to exactly one place: core, a package, or the dropped files.
- * cut.json holds the rules. Files that no rule names stay in core.
+ * Every file of the release goes to exactly one place: core or a package.
+ * cut.json holds the rules. Files that no rule names stay in core. Where core expects a part that
+ * left, the patch of that package makes it optional.
  */
 
 declare( strict_types = 1 );
@@ -44,22 +45,13 @@ if ( file_exists( $output ) ) {
 }
 
 $version = wordpress_version( $source );
-$rules   = json_decode( file_get_contents( dirname( __DIR__ ) . '/cut.json' ), true, 512, JSON_THROW_ON_ERROR );
+$rules   = read_rules();
 $used    = array();
-$parts   = array(
-	'core'    => array(),
-	'dropped' => array(),
-);
+$parts   = array( 'core' => array() );
 $details = array();
 
 foreach ( list_files( $source ) as $file ) {
 	$owners = array();
-
-	$match = match_path( $file, $rules['dropped']['paths'] );
-	if ( $match ) {
-		$owners[]                            = 'dropped';
-		$used['dropped'][ $match['path'] ] = true;
-	}
 
 	foreach ( $rules['packages'] as $id => $rule ) {
 		$match = match_path( $file, $rule['paths'] );
@@ -91,7 +83,7 @@ foreach ( list_files( $source ) as $file ) {
 }
 
 // A rule that covers nothing means WordPress moved something, so the cut list needs a look.
-foreach ( array( 'dropped' => $rules['dropped'] ) + $rules['packages'] as $id => $rule ) {
+foreach ( $rules['packages'] as $id => $rule ) {
 	foreach ( array_merge( $rule['paths'], $rule['except'] ?? array() ) as $path ) {
 		if ( ! isset( $used[ $id ][ $path ] ) ) {
 			fail( "Nothing in WordPress $version matches \"$path\" ($id). Update cut.json." );
@@ -117,7 +109,6 @@ $manifest = array(
 );
 
 foreach ( $parts as $part => $files ) {
-	$bytes = 0;
 	foreach ( $files as $file ) {
 		$target = "$output/$part/$file";
 		if ( ! is_dir( dirname( $target ) ) && ! mkdir( dirname( $target ), 0755, true ) ) {
@@ -126,6 +117,17 @@ foreach ( $parts as $part => $files ) {
 		if ( ! copy( "$source/$file", $target ) ) {
 			fail( "Could not copy $file." );
 		}
+	}
+
+	if ( 'core' === $part ) {
+		foreach ( patches( $rules ) as $patch ) {
+			apply_patch( "$output/core", $patch );
+		}
+	}
+
+	$bytes = 0;
+	foreach ( $files as $file ) {
+		$target = "$output/$part/$file";
 		$bytes += filesize( $target );
 
 		$manifest['files'][ $part ][ $file ] = hash_file( 'sha256', $target );

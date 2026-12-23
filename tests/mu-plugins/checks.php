@@ -42,14 +42,21 @@ add_filter( 'pre_wp_mail', '__return_true' );
 
 add_filter(
 	'pre_http_request',
-	static fn() => array(
-		'headers'  => array(),
-		'body'     => '{"offers":[],"plugins":[],"themes":[],"no_update":[],"translations":[]}',
-		'response' => array(
-			'code'    => 200,
-			'message' => 'OK',
-		),
-		'cookies'  => array(),
-		'filename' => null,
-	)
+	static function ( $response, $args, $url ) {
+		if ( str_starts_with( $url, WP_HOME ) ) {
+			return $response;
+		}
+		return array(
+			'headers'  => array(),
+			'body'     => '{"offers":[],"plugins":[],"themes":[],"no_update":[],"translations":[]}',
+			'response' => array(
+				'code'    => 200,
+				'message' => 'OK',
+			),
+			'cookies'  => array(),
+			'filename' => null,
+		);
+	},
+	10,
+	3
 );
