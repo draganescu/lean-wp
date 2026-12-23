@@ -39,7 +39,9 @@ Nothing is thrown away: every removed file is in exactly one package.
 | `hello-dolly` | The Hello Dolly plugin | |
 | `link-export` | `wp-links-opml.php` | |
 | `local-sign-in` | `wp-login.php` | `scripts` |
-| `multisite-sign-up` | Sign-up and activation on a multisite network | `local-sign-in`, `theme-support` |
+| `multisite` | Networks of sites | |
+| `multisite-admin` | The network admin and My Sites screens | `classic-admin`, `multisite` |
+| `multisite-sign-up` | Sign-up and activation on a multisite network | `local-sign-in`, `multisite`, `theme-support` |
 | `post-by-email` | `wp-mail.php` | |
 | `rest-api` | The REST server and all its routes | |
 | `scripts` | The block editor and all other scripts, styles and images | |
@@ -54,10 +56,12 @@ Nothing is thrown away: every removed file is in exactly one package.
 - **`theme.php`, `template.php` and `WP_Theme`.** Hundreds of places in core call them.
 - **The code that reads `theme.json`.** Core uses it to clean styles that untrusted users save.
 - **The code for hidden blocks and custom CSS on blocks.** Without it, hidden blocks would show, and untrusted users could save CSS.
+- **The checks for multisite.** About 50 files in core ask whether the site is a network, and the database code can switch between sites. On a single site this does nothing. Taking it out would mean patching all those files.
 - **`rest-api.php` and the request and response classes.** Other parts of core call them.
 
-### What plugins need
+### What sites and plugins need
 
+- A site that is already a multisite network needs `multisite`. It stops without it.
 - A plugin that extends a REST API class needs `rest-api`.
 - A plugin that adds a widget, a sidebar or a classic menu needs `classic-themes`.
 - A plugin that shows the classic editor needs `classic-editor`.
@@ -82,7 +86,9 @@ The patches fit WordPress 7.1 and 7.2. If a new release changes the lines around
   tests/run.sh build/cut classic-admin
   ```
 
-The checks do not cover MySQL, multisite, or anything in a browser, such as the block editor. They do not run core's own test suite.
+With `multisite`, the test site also becomes a network, and the checks confirm that its sites work and stay apart.
+
+The checks do not cover MySQL, networks that use subdomains, or anything in a browser, such as the block editor. They do not run core's own test suite.
 
 ## Not done yet
 

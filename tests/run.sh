@@ -71,3 +71,8 @@ done
 php "$here/install.php" "$site" > "$work/credentials.json"
 php "$here/content.php" "$site"
 php "$here/check.php" "$LEAN_URL" "$work/credentials.json" "$site"
+
+if [ -f "$site/wp-includes/ms-settings.php" ]; then
+	php "$here/network.php" "$site"
+	php "$here/check-network.php" "$site" "$work/credentials.json"
+fi

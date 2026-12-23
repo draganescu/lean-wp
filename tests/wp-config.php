@@ -16,8 +16,18 @@ foreach ( array( 'AUTH', 'SECURE_AUTH', 'LOGGED_IN', 'NONCE' ) as $lean_key ) {
 	define( "{$lean_key}_SALT", "test-only-$lean_key-salt" );
 }
 
-define( 'WP_HOME', getenv( 'LEAN_URL' ) );
-define( 'WP_SITEURL', getenv( 'LEAN_URL' ) );
+if ( is_file( __DIR__ . '/lean-network' ) ) {
+	// tests/network.php turned the site into a network, with each site in its own directory.
+	define( 'MULTISITE', true );
+	define( 'SUBDOMAIN_INSTALL', false );
+	define( 'DOMAIN_CURRENT_SITE', substr( getenv( 'LEAN_URL' ), strlen( 'http://' ) ) );
+	define( 'PATH_CURRENT_SITE', '/' );
+	define( 'SITE_ID_CURRENT_SITE', 1 );
+	define( 'BLOG_ID_CURRENT_SITE', 1 );
+} else {
+	define( 'WP_HOME', getenv( 'LEAN_URL' ) );
+	define( 'WP_SITEURL', getenv( 'LEAN_URL' ) );
+}
 define( 'WP_ENVIRONMENT_TYPE', 'local' );
 define( 'DISABLE_WP_CRON', true );
 define( 'WP_DEBUG', true );

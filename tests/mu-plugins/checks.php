@@ -53,12 +53,12 @@ add_filter( 'pre_wp_mail', '__return_true' );
 add_filter(
 	'pre_http_request',
 	static function ( $response, $args, $url ) {
-		if ( str_starts_with( $url, WP_HOME ) ) {
+		if ( str_starts_with( $url, getenv( 'LEAN_URL' ) ) ) {
 			return $response;
 		}
 		return array(
 			'headers'  => array(),
-			'body'     => '{"offers":[],"plugins":[],"themes":[],"no_update":[],"translations":[]}',
+			'body'     => '{"upgrade":false,"insecure":false,"offers":[],"plugins":[],"themes":[],"no_update":[],"translations":[]}',
 			'response' => array(
 				'code'    => 200,
 				'message' => 'OK',

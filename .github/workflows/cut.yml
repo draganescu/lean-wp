@@ -36,5 +36,7 @@ jobs:
         run: tests/run.sh build/cut theme-twentytwentyone
       - name: Check lean core with a block theme
         run: tests/run.sh build/cut theme-twentytwentyfive
+      - name: Check a multisite network
+        run: tests/run.sh build/cut multisite
       - name: Check every package together
         run: tests/run.sh build/cut $(ls build/cut/packages)
