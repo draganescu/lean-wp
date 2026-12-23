@@ -100,7 +100,7 @@ check( 'an agent sees the tools', 5 === count( request( $mcp, $list )[1]['result
 check( 'a wrong key does not work', 404 === request( "$url?setup-mcp=wrong", $list )[0] );
 check( 'another web page cannot call it', 403 === request( $mcp, $list, array( 'Origin: https://example.com' ) )[0] );
 
-$modern = $list + array( 'params' => array( '_meta' => array( 'io.modelcontextprotocol/protocolVersion' => '2026-07-28' ) ) );
+$modern = $list + array( 'params' => array( '_meta' => array( 'io.modelcontextprotocol/protocolVersion' => '2026-07-28', 'io.modelcontextprotocol/clientCapabilities' => new stdClass() ) ) );
 check( 'MCP 2026-07-28 works', 'complete' === ( request( $mcp, $modern, array( 'MCP-Protocol-Version: 2026-07-28', 'Mcp-Method: tools/list' ) )[1]['result']['resultType'] ?? '' ) );
 
 check( 'an agent cannot set the site address', isset( agent( 'blueprint_update', array( 'options' => array( 'siteurl' => 'http://example.com' ) ) )['error'] ) );
@@ -108,6 +108,11 @@ check( 'an agent cannot switch on agent access', isset( agent( 'blueprint_update
 $repository = 'https://github.com/example/plugin';
 agent( 'blueprint_update', array( 'add_plugins' => array( $repository ) ) );
 check( 'code from GitHub waits for the owner', isset( agent( 'blueprint_run' )['error'] ) );
+owner( 'approve', array( 'name' => $repository, 'on' => true ) );
+check( 'the owner approves it', array() === agent( 'blueprint_get' )['waiting_for_owner'] );
+owner( 'update', array( 'remove_plugins' => array( $repository ) ) );
+$back = agent( 'blueprint_update', array( 'add_plugins' => array( $repository ) ) );
+check( 'code that was taken out needs a new approval', array( $repository ) === $back['waiting_for_owner'], $back );
 agent( 'blueprint_update', array( 'remove_plugins' => array( $repository ) ) );
 
 echo "== A run that fails\n";
@@ -119,6 +124,14 @@ check( 'a missing download is reported', isset( $end['last_run']['error'] ), $en
 check( 'nothing is left behind', array( 'index.php', 'lean-setup' ) === array_values( array_diff( scandir( $site ), array( '.', '..' ) ) ) );
 file_put_contents( "$site/lean-setup/config.php", $config );
 
+echo "== A run that is killed\n";
+agent( 'blueprint_run' );
+for ( $i = 0; $i < 100 && ! glob( "$site/lean-setup/build-*" ); $i++ ) {
+	usleep( 50000 );
+}
+exec( 'pkill -KILL -f ' . escapeshellarg( "$site/lean-setup/run.php" ) );
+check( 'setup notices it', 'The run stopped without finishing.' === ( finished()['last_run']['error'] ?? '' ) );
+
 echo "== The installation\n";
 $plan = agent( 'blueprint_update', array( 'title' => 'Ceramics & "Co"', 'theme' => 'twentytwentyfive', 'add_plugins' => array( 'lean-classic-admin' ) ) );
 check( 'the plan is a blueprint', 2 === ( $plan['blueprint']['version'] ?? 0 ), $plan );
@@ -127,6 +140,7 @@ $run = agent( 'blueprint_run' );
 $end = isset( $run['error'] ) ? $run : finished();
 check( 'the agent installs the site', 'done' === ( $end['phase'] ?? '' ), $end );
 check( 'the front page shows', 200 === request( $url )[0] );
+check( 'the browser can find out which addresses work', 204 === request( "{$url}lean-setup-check" )[0] );
 
 $claim = owner( 'claim', array( 'email' => 'owner@example.com', 'username' => 'owner', 'password' => 'a long test password' ) );
 check( 'the owner claims the site', 200 === $claim[0] && '' !== ( $claim[1]['agent']['password'] ?? '' ), $claim );

@@ -11,7 +11,7 @@ class Release {
 	/**
 	 * The manifest, fetched once per setup so that the plan and the run use the same release.
 	 *
-	 * @return array{version: string, core: string, parts: array<string, array{title: string, type: string, requires: string[], source: string}>}
+	 * @return array{version: string, core: string, core_sha256: string, parts: array<string, array{title: string, type: string, requires: string[], source: string}>}
 	 */
 	public function manifest(): array {
 		$saved = $this->state->get()['manifest'];
@@ -21,7 +21,7 @@ class Release {
 
 		$base = rtrim( config()['release'], '/' );
 		$raw  = json_decode( self::fetch( "$base/manifest.json" ), true );
-		if ( empty( $raw['version'] ) || empty( $raw['core']['asset'] ) || empty( $raw['items'] ) ) {
+		if ( empty( $raw['version'] ) || empty( $raw['wordpress'] ) || empty( $raw['core']['asset'] ) || empty( $raw['core']['sha256'] ) || empty( $raw['items'] ) ) {
 			throw new Setup_Error( 'The release has no usable manifest.json.' );
 		}
 		// "latest" may move to a newer release during setup, so later downloads name the release itself.
@@ -37,9 +37,10 @@ class Release {
 			);
 		}
 		$manifest = array(
-			'version' => $raw['wordpress'] ?? $raw['version'],
-			'core'    => $base . '/' . $raw['core']['asset'],
-			'parts'   => $parts,
+			'version'     => $raw['wordpress'],
+			'core'        => $base . '/' . $raw['core']['asset'],
+			'core_sha256' => $raw['core']['sha256'],
+			'parts'       => $parts,
 		);
 		$this->state->update( fn( $state ) => array_merge( $state, array( 'manifest' => $manifest ) ) );
 		return $manifest;
@@ -47,6 +48,9 @@ class Release {
 
 	/** Downloads a small document, or a file when $to is given. */
 	public static function fetch( string $url, string $to = '' ): string {
+		if ( ! extension_loaded( 'curl' ) ) {
+			throw new Setup_Error( 'PHP needs the curl extension.' );
+		}
 		$curl = curl_init( $url );
 		$file = $to ? fopen( $to, 'wb' ) : null;
 		curl_setopt_array(

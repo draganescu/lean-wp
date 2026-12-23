@@ -6,8 +6,11 @@ namespace Lean\Setup;
  * What setup can do. The MCP server and the setup screen call the same methods.
  */
 class Tools {
-	/** A run that has not reported for this long, in seconds, is taken for dead. */
-	const STALE = 600;
+	/** Seconds that a run gets to start. After that, it is alive only while it holds its lock. */
+	const START = 15;
+
+	/** What PHP needs, in the web server and on the command line. */
+	const EXTENSIONS = array( 'curl', 'mbstring', 'pdo_sqlite', 'zip' );
 
 	public function __construct( private State $state, public Plan $plan, private string $root ) {}
 
@@ -204,6 +207,8 @@ class Tools {
 			function ( $state ) use ( $arguments ) {
 				$this->must_be_planning( $state );
 				$state['choices'] = $this->plan->change( $state['choices'], $arguments );
+				// Code that was taken out needs a new approval if it comes back.
+				$state['approved'] = array_values( array_intersect( $state['approved'], $state['choices']['plugins'] ) );
 				$this->plan->blueprint( $state );
 				return $state;
 			}
@@ -255,13 +260,13 @@ class Tools {
 					throw new Setup_Error( 'The owner has to approve this code on the setup screen first: ' . implode( ', ', $waiting ) );
 				}
 				$state['phase'] = 'running';
-				$state['run']   = array( 'percent' => 0, 'step' => 'Starting', 'beat' => time(), 'log' => array(), 'error' => '' );
+				$state['run']   = array( 'percent' => 0, 'step' => 'Starting', 'started' => time(), 'log' => array(), 'error' => '' );
 				return $state;
 			}
 		);
 
 		// The run outlives this request, so it gets its own process.
-		$command = 'nohup ' . escapeshellarg( self::php() ) . ' ' . escapeshellarg( __DIR__ . '/run.php' ) . ' > /dev/null 2>&1 &';
+		$command = 'nohup ' . escapeshellarg( $this->state->get()['php'] ) . ' ' . escapeshellarg( __DIR__ . '/run.php' ) . ' > /dev/null 2>&1 &';
 		$process = proc_open( array( '/bin/sh', '-c', $command ), array( array( 'file', '/dev/null', 'r' ) ), $pipes, $this->root );
 		if ( ! $process ) {
 			$this->fail( 'The server did not start the run.' );
@@ -284,11 +289,18 @@ class Tools {
 	/** The state, after giving up on a run that died. */
 	private function current(): array {
 		$state = $this->state->get();
-		if ( 'running' === $state['phase'] && time() - $state['run']['beat'] > self::STALE ) {
-			$this->fail( 'The run stopped without finishing.' );
-			$state = $this->state->get();
+		if ( 'running' !== $state['phase'] || time() - $state['run']['started'] < self::START ) {
+			return $state;
 		}
-		return $state;
+		$lock = fopen( __DIR__ . '/run.lock', 'c' );
+		if ( ! $lock || ! flock( $lock, LOCK_EX | LOCK_NB ) ) {
+			return $state;
+		}
+		// The process is gone. If it had finished, the phase would have changed.
+		if ( 'running' === $this->state->get()['phase'] ) {
+			$this->fail( 'The run stopped without finishing.' );
+		}
+		return $this->state->get();
 	}
 
 	private function must_be_planning( array $state ): void {
@@ -300,7 +312,7 @@ class Tools {
 	/** What this server can do, and what stops setup. */
 	private function server(): array {
 		$problems = array();
-		foreach ( array( 'curl', 'mbstring', 'pdo_sqlite', 'zip' ) as $extension ) {
+		foreach ( self::EXTENSIONS as $extension ) {
 			if ( ! extension_loaded( $extension ) ) {
 				$problems[] = "PHP needs the $extension extension.";
 			}
@@ -310,8 +322,9 @@ class Tools {
 		}
 		if ( ! function_exists( 'proc_open' ) ) {
 			$problems[] = 'PHP is not allowed to start processes (proc_open).';
-		} elseif ( ! self::php() ) {
-			$problems[] = 'The command-line version of PHP was not found.';
+		} elseif ( ! $this->state->get()['php'] ) {
+			$problem = $this->find_php();
+			$problem && $problems[] = $problem;
 		}
 		// The run moves WordPress here, and it must not overwrite what the host put here.
 		$taken = array_filter( glob( $this->root . '/{wp-*,readme.html,license.txt}', GLOB_BRACE ) ?: array() );
@@ -321,13 +334,29 @@ class Tools {
 		return array( 'php' => PHP_VERSION, 'database' => 'SQLite', 'problems' => $problems );
 	}
 
-	/** The command-line PHP. Under a web server, PHP_BINARY can be php-fpm. */
-	public static function php(): string {
-		foreach ( array( PHP_BINARY, PHP_BINDIR . '/php', '/usr/local/bin/php', '/usr/bin/php' ) as $php ) {
-			if ( preg_match( '~/php[0-9.]*(\.exe)?$~', $php ) && @is_executable( $php ) ) {
-				return $php;
+	/** Finds a command-line PHP that can do the run, and remembers it. Returns what is wrong if there is none. */
+	private function find_php(): string {
+		$version = PHP_MAJOR_VERSION . '.' . PHP_MINOR_VERSION;
+		$problem = '';
+		// Under a web server, PHP_BINARY can be php-fpm, and plain "php" can be another version.
+		foreach ( array( PHP_BINARY, PHP_BINDIR . "/php$version", PHP_BINDIR . '/php', '/usr/local/bin/php', "/usr/bin/php$version", '/usr/bin/php' ) as $php ) {
+			if ( ! preg_match( '~/php[0-9.]*$~', $php ) || ! @is_executable( $php ) ) {
+				continue;
 			}
+			$code    = 'echo json_encode( array( PHP_SAPI, PHP_VERSION, get_loaded_extensions() ) );';
+			$process = proc_open( array( $php, '-r', $code ), array( 1 => array( 'pipe', 'w' ), 2 => array( 'file', '/dev/null', 'w' ) ), $pipes );
+			$answer  = $process ? json_decode( (string) stream_get_contents( $pipes[1] ), true ) : null;
+			$process && proc_close( $process );
+			if ( 'cli' !== ( $answer[0] ?? '' ) ) {
+				continue;
+			}
+			$missing = array_diff( self::EXTENSIONS, array_map( 'strtolower', $answer[2] ) );
+			if ( version_compare( $answer[1], '8.1', '>=' ) && ! $missing ) {
+				$this->state->update( fn( $state ) => array_merge( $state, array( 'php' => $php ) ) );
+				return '';
+			}
+			$problem = $problem ?: "The command-line PHP ($php) is version $answer[1]" . ( $missing ? ' and lacks: ' . implode( ', ', $missing ) : '' ) . '. Setup needs PHP 8.1 or later with ' . implode( ', ', self::EXTENSIONS ) . '.';
 		}
-		return '';
+		return $problem ?: 'The command-line version of PHP was not found.';
 	}
 }

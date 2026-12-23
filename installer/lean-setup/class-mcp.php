@@ -10,7 +10,7 @@ namespace Lean\Setup;
  */
 class Mcp {
 	const MODERN = '2026-07-28';
-	const LEGACY = array( '2025-11-25', '2025-06-18', '2025-03-26' );
+	const LEGACY = array( '2025-11-25', '2025-06-18' );
 
 	private bool $modern = false;
 
@@ -83,6 +83,9 @@ class Mcp {
 				$this->error( $message->id, -32020, "Header mismatch: $name does not match the body.", 400 );
 			}
 		}
+		if ( ! is_array( $params['_meta']['io.modelcontextprotocol/clientCapabilities'] ?? null ) ) {
+			$this->error( $message->id, -32602, 'The request does not say what the client can do (io.modelcontextprotocol/clientCapabilities).', 400 );
+		}
 	}
 
 	private function answer( string|int $id, string $method, array $params ): void {
@@ -144,7 +147,7 @@ class Mcp {
 	/** Lets the setup screen show that an agent is connected. */
 	private function remember( mixed $client ): void {
 		$name  = is_array( $client ) ? ( $client['title'] ?? $client['name'] ?? '' ) : '';
-		$name  = is_string( $name ) ? mb_substr( $name, 0, 60 ) : '';
+		$name  = is_string( $name ) ? preg_replace( '/^(.{60}).*$/su', '$1', $name ) : '';
 		$state = $this->state->get();
 		if ( time() - $state['agent_seen'] > 20 || ( $name && $name !== $state['agent_name'] ) ) {
 			$this->state->update(

@@ -50,8 +50,8 @@ class Plan {
 				'from'     => 'wordpress.org',
 				'title'    => $match[1],
 				'source'   => $match[1],
-				// Setup cannot tell which kind of theme it is, so it gets the support for both.
-				'requires' => 'theme' === $type ? array_values( array_intersect( array( 'lean-block-themes', 'lean-classic-themes' ), array_keys( $parts ) ) ) : array(),
+				// Setup cannot tell which kind of theme it is, so it gets the support for both, and for comments.
+				'requires' => 'theme' === $type ? array_values( array_intersect( array( 'lean-block-themes', 'lean-classic-themes', 'lean-comment-form' ), array_keys( $parts ) ) ) : array(),
 			);
 		}
 
@@ -144,7 +144,8 @@ class Plan {
 		$choices   = $state['choices'];
 		$blueprint = array(
 			'version'          => 2,
-			'wordpressVersion' => $this->release->manifest()['version'],
+			// Lean core itself. Its parts do not work on full WordPress.
+			'wordpressVersion' => $this->release->manifest()['core'],
 			'siteOptions'      => array_filter(
 				array(
 					'blogname'        => $choices['title'],

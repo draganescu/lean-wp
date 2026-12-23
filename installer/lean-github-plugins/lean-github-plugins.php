@@ -17,26 +17,34 @@ use WP_Error;
 
 defined( 'ABSPATH' ) || exit;
 
+/** Holds lean core and its parts. A part works only with the lean core of the same version. */
+const LEAN = 'draganescu/lean-wp';
+
 const REPO = '~^https://github\.com/([A-Za-z0-9-]+/(?!\.{1,2}(?:/|$))[A-Za-z0-9._-]+?)(?:\.git)?/?$~';
 
 /**
- * The latest release of a repository.
+ * The release of a repository that a plugin or theme should come from: the latest one, except for parts of lean core.
  *
  * @return array{version: string, assets: array<string, string>}|WP_Error Asset names with their addresses.
  */
-function latest_release( string $repo ) {
-	$key   = 'lean_github_' . md5( $repo );
+function find_release( string $repo, string $slug ) {
+	$part  = 0 === strcasecmp( $repo, LEAN ) && 'lean-github-plugins' !== $slug && function_exists( 'lean_version' );
+	$which = $part ? 'tags/' . lean_version() : 'latest';
+	$key   = 'lean_github_' . md5( strtolower( "$repo $which" ) );
 	$saved = get_site_transient( $key );
 	if ( is_array( $saved ) ) {
-		return $saved;
+		return $saved ? $saved : new WP_Error( 'github_no_release', "GitHub shows no release for $repo. Try again in five minutes." );
 	}
 
-	$response = wp_remote_get( "https://api.github.com/repos/$repo/releases/latest", array( 'headers' => array( 'Accept' => 'application/vnd.github+json' ) ) );
+	$response = wp_remote_get( "https://api.github.com/repos/$repo/releases/$which", array( 'headers' => array( 'Accept' => 'application/vnd.github+json' ) ) );
 	if ( is_wp_error( $response ) ) {
+		// One update check asks once for every plugin, so a failure is remembered too.
+		set_site_transient( $key, array(), 5 * MINUTE_IN_SECONDS );
 		return $response;
 	}
 	$body = json_decode( wp_remote_retrieve_body( $response ), true );
 	if ( 200 !== wp_remote_retrieve_response_code( $response ) || empty( $body['tag_name'] ) ) {
+		set_site_transient( $key, array(), 5 * MINUTE_IN_SECONDS );
 		return new WP_Error( 'github_no_release', "GitHub shows no release for $repo." );
 	}
 	$release = array(
@@ -48,13 +56,13 @@ function latest_release( string $repo ) {
 	return $release;
 }
 
-/** Tells WordPress what the latest release holds. WordPress compares the versions. */
+/** Tells WordPress what the release holds. WordPress compares the versions. */
 function find_update( $update, array $data, string $file ) {
 	if ( $update || ! preg_match( REPO, $data['UpdateURI'], $match ) ) {
 		return $update;
 	}
 	$slug    = strtok( $file, '/' );
-	$release = latest_release( $match[1] );
+	$release = find_release( $match[1], $slug );
 	if ( is_wp_error( $release ) || empty( $release['assets'][ "$slug.zip" ] ) ) {
 		return $update;
 	}
@@ -86,12 +94,12 @@ function install( string $url, string $plugin = '' ) {
 	}
 	$package = "https://github.com/$match[1]/archive/HEAD.zip";
 	if ( $plugin ) {
-		$release = latest_release( $match[1] );
+		$release = find_release( $match[1], $plugin );
 		if ( is_wp_error( $release ) ) {
 			return $release;
 		}
 		if ( empty( $release['assets'][ "$plugin.zip" ] ) ) {
-			return new WP_Error( 'github_no_plugin', "The latest release of $match[1] has no $plugin.zip." );
+			return new WP_Error( 'github_no_plugin', "The release of $match[1] has no $plugin.zip." );
 		}
 		$package = $release['assets'][ "$plugin.zip" ];
 	}
@@ -104,8 +112,11 @@ function install( string $url, string $plugin = '' ) {
 	// GitHub names the folder after the commit or branch. WordPress needs the same name each time.
 	$rename = function ( $source ) use ( $folder ) {
 		global $wp_filesystem;
+		if ( is_wp_error( $source ) ) {
+			return $source;
+		}
 		$wanted = trailingslashit( dirname( untrailingslashit( $source ) ) ) . $folder . '/';
-		if ( is_wp_error( $source ) || trailingslashit( $source ) === $wanted ) {
+		if ( trailingslashit( $source ) === $wanted ) {
 			return $source;
 		}
 		return $wp_filesystem->move( $source, $wanted ) ? $wanted : new WP_Error( 'github_rename', 'Could not name the plugin folder.' );

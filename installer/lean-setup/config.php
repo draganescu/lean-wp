@@ -14,7 +14,7 @@ return array(
 	'release'   => 'https://github.com/draganescu/lean-wp/releases/latest/download',
 
 	'sqlite'    => 'https://github.com/WordPress/sqlite-database-integration/releases/download/v3.2.1/plugin-sqlite-database-integration.zip',
-	'wp_cli'    => 'https://raw.githubusercontent.com/wp-cli/builds/gh-pages/phar/wp-cli.phar',
+	'wp_cli'    => 'https://github.com/wp-cli/wp-cli/releases/download/v3.0.1/wp-cli-3.0.1.phar',
 	'directory' => 'https://api.wordpress.org',
 
 	// Only the owner can add this one, with the switch on the setup screen.

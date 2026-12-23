@@ -23,6 +23,8 @@ class State {
 			'owner_key'    => '',
 			'agent_key'    => '',
 			'site_url'     => '',
+			'proxy'        => '', // Whether a proxy ends HTTPS, see Screen::start().
+			'php'          => '', // The command-line PHP.
 			'agent_seen'   => 0,
 			'agent_name'   => '',
 			'choices'      => array(
@@ -36,7 +38,7 @@ class State {
 			'approved'     => array(),
 			'agent_access' => false,
 			'manifest'     => null,
-			'run'          => array( 'percent' => 0, 'step' => '', 'beat' => 0, 'log' => array(), 'error' => '' ),
+			'run'          => array( 'percent' => 0, 'step' => '', 'started' => 0, 'log' => array(), 'error' => '' ),
 		);
 	}
 

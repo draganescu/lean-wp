@@ -87,7 +87,7 @@ Only the person can approve code from GitHub, switch on agent access to the fini
 
 The server needs PHP 8.1 or later with SQLite, a command-line PHP that the web server may start, and a folder that PHP can write to. A host that prepares sites can set `setup_key` in `lean-setup/config.php`, so that no one else can press Start first.
 
-`installer/lean-github-plugins` is an ordinary plugin that the installer starts with. It adds plugins from GitHub, either a repository that is one plugin or one plugin out of a release that holds many, such as the releases of this repository. It also offers updates for plugins and themes with `Update URI: https://github.com/owner/repo`.
+`installer/lean-github-plugins` is an ordinary plugin that the installer starts with. It adds plugins from GitHub, either a repository that is one plugin or one plugin out of a release that holds many, such as the releases of this repository. Parts of lean core always come from the release with the same version as the core. It also offers updates for plugins and themes with `Update URI: https://github.com/owner/repo`.
 
 `bin/package-installer.sh build/release` adds both zips to a release. `php tests/installer.php build/release` then installs a site from it, with the test in the place of the person and the agent.
 

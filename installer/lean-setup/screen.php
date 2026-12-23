@@ -63,6 +63,8 @@ progress::-moz-progress-bar { background: var(--brand); }
 ol { margin: 0; padding-left: 28px; }
 ul { list-style: none; margin: 0; padding: 0; }
 #plugins { margin-top: 10px; }
+.unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+[tabindex="-1"]:focus { outline: 0; }
 li + li { margin-top: 8px; }
 pre { margin: 12px 0 0; padding: 16px; background: #f6f6f6; border-radius: 4px; overflow: auto; font: 12px/19px Menlo, Consolas, monaco, monospace; }
 summary { cursor: pointer; font-weight: 600; }
@@ -88,10 +90,11 @@ summary { cursor: pointer; font-weight: 600; }
 	<div><button class="primary" id="start">Start setup</button></div>
 <?php else : ?>
 	<div id="error" class="notice bad" role="alert" hidden></div>
+	<p id="news" class="unseen" role="status"></p>
 
 	<section id="planning" hidden>
 		<div>
-			<h1>Tell your agent what the site is for</h1>
+			<h1 tabindex="-1">Tell your agent what the site is for</h1>
 			<p class="lead">Any AI agent that speaks MCP can plan this site with you. Nothing is installed until one of you starts it.</p>
 		</div>
 		<div id="problems" class="notice bad" hidden></div>
@@ -128,7 +131,7 @@ summary { cursor: pointer; font-weight: 600; }
 				<div class="field"><label for="theme">Theme</label><select id="theme"></select></div>
 			</form>
 			<div>
-				<span class="label" id="plugins-label">Plugins and parts</span>
+				<span class="label" id="plugins-label" tabindex="-1">Plugins and parts</span>
 				<ul id="plugins" aria-labelledby="plugins-label"></ul>
 			</div>
 			<div class="stack">
@@ -160,14 +163,14 @@ summary { cursor: pointer; font-weight: 600; }
 	</section>
 
 	<section id="running" hidden>
-		<div><h1>Installing your site</h1><p class="lead" id="step" aria-live="polite"></p></div>
+		<div><h1 tabindex="-1">Installing your site</h1><p class="lead" id="step" aria-live="polite"></p></div>
 		<progress id="percent" max="100" aria-label="Setup progress"></progress>
 		<div class="card"><ol id="log"></ol></div>
 		<p class="soft">You can close this page. The installation carries on.</p>
 	</section>
 
 	<section id="done" hidden>
-		<div><h1>Who owns this site?</h1><p class="lead">WordPress is installed. Create the owner’s account to finish. After that, the setup address and the setup link stop working.</p></div>
+		<div><h1 tabindex="-1">Who owns this site?</h1><p class="lead">WordPress is installed. Create the owner’s account to finish. After that, the setup address and the setup link stop working.</p></div>
 		<form id="claim" class="card">
 			<div class="stack">
 				<div class="field"><label for="email">Email address</label><input id="email" type="email" autocomplete="email" required></div>
@@ -246,23 +249,33 @@ summary { cursor: pointer; font-weight: 600; }
 	let busy = false;
 	let timer;
 
-	const act = async ( action, data ) => {
+	// news is for screen readers. leave says that the button that was pressed is about to go.
+	const act = async ( action, data, news = '', leave = false ) => {
 		busy = true;
+		$( 'news' ).textContent = '';
 		try {
 			show( await call( action, data ) );
 			fail( '' );
+			$( 'news' ).textContent = news;
+			if ( leave ) {
+				$( 'plugins-label' ).focus();
+			}
 		} catch ( error ) {
 			fail( error.message );
 			$( 'error' ).scrollIntoView( { block: 'nearest' } );
 		}
 		busy = false;
 	};
-	const change = ( data ) => act( 'update', data );
+	const change = ( data, news, leave ) => act( 'update', data, news, leave );
 
 	const show = ( next ) => {
+		const moved = state && state.phase !== next.phase;
 		state = next;
 		for ( const phase of [ 'planning', 'running', 'done' ] ) {
 			$( phase ).hidden = phase !== state.phase;
+		}
+		if ( moved ) {
+			$( state.phase ).querySelector( 'h1' ).focus();
 		}
 		if ( 'running' === state.phase ) {
 			$( 'step' ).textContent = state.step;
@@ -305,7 +318,7 @@ summary { cursor: pointer; font-weight: 600; }
 			const about = plugin.required_by ? `Needed by ${ plugin.required_by }` : { release: 'Part of WordPress', github: 'From GitHub', 'wordpress.org': 'From wordpress.org', 'agent-access': 'Switched on by you' }[ plugin.from ];
 			const row = make( 'li', { className: 'row' }, make( 'div', {}, make( 'strong', { textContent: plugin.title } ), make( 'span', { className: 'soft', textContent: about } ) ) );
 			if ( state.choices.plugins.includes( plugin.name ) ) {
-				const remove = make( 'button', { className: 'plain', textContent: 'Remove', onclick: () => change( { remove_plugins: [ plugin.name ] } ) } );
+				const remove = make( 'button', { className: 'plain', textContent: 'Remove', onclick: () => change( { remove_plugins: [ plugin.name ] }, `Removed ${ plugin.title }`, true ) } );
 				remove.setAttribute( 'aria-label', `Remove ${ plugin.title }` );
 				row.append( remove );
 			}
@@ -318,7 +331,7 @@ summary { cursor: pointer; font-weight: 600; }
 		$( 'approvals' ).replaceChildren( ...state.waiting_for_owner.map( ( name ) =>
 			make( 'div', { className: 'notice warn row' },
 				make( 'div', {}, make( 'strong', { textContent: 'Do you trust this code from GitHub?' } ), make( 'span', { textContent: `${ name } can do anything on your site.` } ) ),
-				make( 'button', { textContent: 'Approve', onclick: () => act( 'approve', { name, on: true } ) } )
+				make( 'button', { textContent: 'Approve', onclick: () => act( 'approve', { name, on: true }, `Approved ${ name }`, true ) } )
 			)
 		) );
 		$( 'approvals' ).hidden = ! state.waiting_for_owner.length;
@@ -343,7 +356,7 @@ summary { cursor: pointer; font-weight: 600; }
 		event.preventDefault();
 		const query = $( 'query' ).value.trim();
 		if ( query.startsWith( 'https://github.com/' ) ) {
-			await change( { add_plugins: [ query ] } );
+			await change( { add_plugins: [ query ] }, `Added ${ query }. Approve it before the installation.` );
 			return;
 		}
 		$( 'results' ).replaceChildren( make( 'li', { className: 'soft', textContent: 'Searching…' } ) );
@@ -351,7 +364,7 @@ summary { cursor: pointer; font-weight: 600; }
 			const found = await call( 'search', { query } );
 			const items = [ ...found.parts, ...( found.wordpress_org ? found.wordpress_org.results : [] ) ];
 			$( 'results' ).replaceChildren( ...items.map( ( item ) => {
-				const add = make( 'button', { textContent: 'Add', onclick: () => change( { add_plugins: [ item.name ] } ) } );
+				const add = make( 'button', { textContent: 'Add', onclick: () => change( { add_plugins: [ item.name ] }, `Added ${ item.title }` ) } );
 				add.setAttribute( 'aria-label', `Add ${ item.title }` );
 				return make( 'li', { className: 'row' }, make( 'div', {}, make( 'strong', { textContent: item.title } ), make( 'span', { className: 'soft', textContent: item.description || item.name } ) ), add );
 			} ) );
@@ -378,13 +391,25 @@ summary { cursor: pointer; font-weight: 600; }
 		};
 	} );
 
+	// Only a request from outside shows which addresses the web server hands to WordPress.
+	const addresses = async () => {
+		for ( const [ kind, path ] of [ [ 'pretty', 'lean-setup-check' ], [ 'index', 'index.php/lean-setup-check' ] ] ) {
+			try {
+				if ( 204 === ( await fetch( new URL( path, new URL( '.', here ) ) ) ).status ) {
+					return kind;
+				}
+			} catch {}
+		}
+		return 'plain';
+	};
+
 	$( 'claim' ).onsubmit = async ( event ) => {
 		event.preventDefault();
 		const button = event.submitter;
 		button.disabled = true;
 		busy = true;
 		try {
-			const site = await call( 'claim', { email: $( 'email' ).value, username: $( 'username' ).value, password: $( 'password' ).value } );
+			const site = await call( 'claim', { email: $( 'email' ).value, username: $( 'username' ).value, password: $( 'password' ).value, addresses: await addresses() } );
 			clearInterval( timer );
 			fail( '' );
 			$( 'done' ).hidden = true;

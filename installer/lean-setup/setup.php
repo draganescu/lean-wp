@@ -40,12 +40,26 @@ function wants_request(): bool {
 }
 
 function request_path(): string {
-	return (string) parse_url( $_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH );
+	return encode_path( rawurldecode( (string) parse_url( $_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH ) ) );
 }
 
 /** The folder of the site in its address: "/" or "/blog/". */
 function base_path(): string {
-	return rtrim( str_replace( '\\', '/', dirname( $_SERVER['SCRIPT_NAME'] ?? '/index.php' ) ), '/' ) . '/';
+	return encode_path( rtrim( str_replace( '\\', '/', dirname( $_SERVER['SCRIPT_NAME'] ?? '/index.php' ) ), '/' ) . '/' );
+}
+
+/** Writes a path the one way that addresses and cookies need it, because servers and browsers differ. */
+function encode_path( string $path ): string {
+	return implode( '/', array_map( 'rawurlencode', explode( '/', $path ) ) );
+}
+
+/** The scheme that a proxy in front of this server says it got. */
+function forwarded_scheme(): string {
+	return strtolower( (string) strtok( $_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '', ', ' ) );
+}
+
+function is_https(): bool {
+	return ! in_array( strtolower( $_SERVER['HTTPS'] ?? '' ), array( '', 'off' ), true ) || '443' === (string) ( $_SERVER['SERVER_PORT'] ?? '' );
 }
 
 /** Whether two addresses have the same scheme, host and port. */

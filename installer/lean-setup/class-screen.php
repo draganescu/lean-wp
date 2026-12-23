@@ -79,20 +79,44 @@ class Screen {
 		if ( ! preg_match( '~^https?://[^/?#@\s]+~', $url ) || strtolower( (string) preg_replace( '~^https?://([^/]+).*$~', '$1', $url ) ) !== strtolower( $_SERVER['HTTP_HOST'] ?? '' ) ) {
 			throw new Setup_Error( 'The address in the browser does not match the address this server was asked for.' );
 		}
+		if ( ! config()['setup_key'] && $this->may_be_rebound() ) {
+			throw new Setup_Error( 'This server runs on this computer. Open it as localhost, or set setup_key in lean-setup/config.php.' );
+		}
+		$proxy = '';
+		if ( ! is_https() && str_starts_with( strtolower( $url ), 'https:' ) ) {
+			$proxy = 'https' === forwarded_scheme() ? 'header' : 'always';
+		}
 		$url   = preg_replace( '~^(https?://[^/]+).*$~', '$1', $url ) . base_path();
 		$state = $this->state->update(
-			function ( $state ) use ( $url ) {
+			function ( $state ) use ( $url, $proxy ) {
 				$expected = $state['owner_key'] ? $state['owner_key'] : config()['setup_key'];
 				if ( $expected && ! $this->has_key( $expected ) ) {
 					throw new Setup_Error( 'Another browser started this setup.' );
 				}
 				$state['owner_key'] = $expected ? $expected : bin2hex( random_bytes( 24 ) );
 				$state['agent_key'] = $state['agent_key'] ? $state['agent_key'] : bin2hex( random_bytes( 24 ) );
-				$state['site_url']  = $state['site_url'] ? $state['site_url'] : $url;
+				// The owner may move from a preview address to the real one while planning.
+				if ( 'planning' === $state['phase'] ) {
+					$state['site_url'] = $url;
+					$state['proxy']    = $proxy;
+				}
 				return $state;
 			}
 		);
 		$this->let_in( $state['owner_key'] );
+	}
+
+	/**
+	 * Whether a page on the internet may have pointed its own name at this computer to take over the setup.
+	 * Nobody can register the names that are allowed here.
+	 */
+	private function may_be_rebound(): bool {
+		$local = in_array( $_SERVER['REMOTE_ADDR'] ?? '', array( '127.0.0.1', '::1' ), true );
+		$proxy = isset( $_SERVER['HTTP_X_FORWARDED_FOR'] ) || isset( $_SERVER['HTTP_X_FORWARDED_PROTO'] ) || isset( $_SERVER['HTTP_FORWARDED'] ) || isset( $_SERVER['HTTP_X_REAL_IP'] );
+		$host  = strtolower( (string) preg_replace( '~:\d+$~', '', $_SERVER['HTTP_HOST'] ?? '' ) );
+		return $local && ! $proxy
+			&& ! filter_var( trim( $host, '[]' ), FILTER_VALIDATE_IP )
+			&& ! preg_match( '~^[^.]+$|\.(localhost|test|local|internal)$~', $host );
 	}
 
 	/** Everything the screen shows. */
@@ -112,6 +136,10 @@ class Screen {
 
 	/** Gives the finished site its owner and removes setup. WordPress is loaded here. */
 	private function claim( array $data ): array {
+		// Waits until the run has cleaned up, and lets one claim in at a time.
+		$lock = fopen( __DIR__ . '/run.lock', 'c' );
+		$lock && flock( $lock, LOCK_EX );
+
 		$state = $this->state->get();
 		if ( 'done' !== $state['phase'] || ! function_exists( 'wp_insert_user' ) ) {
 			throw new Setup_Error( 'WordPress is not installed yet. Try again in a moment.' );
@@ -150,6 +178,8 @@ class Screen {
 		wp_set_current_user( $owner );
 		wp_set_auth_cookie( $owner, true );
 
+		$this->use_addresses( (string) ( $data['addresses'] ?? '' ) );
+
 		$has_admin = is_file( ABSPATH . 'wp-admin/index.php' );
 		$out       = array(
 			'site_url'  => home_url( '/' ),
@@ -173,6 +203,21 @@ class Screen {
 		return $out;
 	}
 
+	/**
+	 * Falls back to addresses that this server can serve.
+	 *
+	 * @param string $kind What the browser found to work: pretty, index (with index.php in front) or plain.
+	 */
+	private function use_addresses( string $kind ): void {
+		global $wp_rewrite;
+		$structure = (string) get_option( 'permalink_structure' );
+		if ( '' === $structure || ! in_array( $kind, array( 'index', 'plain' ), true ) ) {
+			return;
+		}
+		$wp_rewrite->set_permalink_structure( 'plain' === $kind ? '' : '/index.php/' . preg_replace( '~^/(index\.php/)?~', '', $structure ) );
+		delete_option( 'rewrite_rules' );
+	}
+
 	private function remove( string $folder ): void {
 		$entries = new \RecursiveIteratorIterator( new \RecursiveDirectoryIterator( $folder, \FilesystemIterator::SKIP_DOTS ), \RecursiveIteratorIterator::CHILD_FIRST );
 		foreach ( $entries as $entry ) {
@@ -190,11 +235,10 @@ class Screen {
 	}
 
 	private function let_in( string $key ): void {
-		$https = 'on' === strtolower( $_SERVER['HTTPS'] ?? '' ) || 'https' === ( $_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '' );
 		setcookie(
 			self::COOKIE,
 			$key,
-			array( 'expires' => time() + 30 * 86400, 'path' => base_path(), 'secure' => $https, 'httponly' => true, 'samesite' => 'Lax' )
+			array( 'expires' => time() + 30 * 86400, 'path' => base_path(), 'secure' => is_https() || 'https' === forwarded_scheme(), 'httponly' => true, 'samesite' => 'Lax' )
 		);
 	}
 }

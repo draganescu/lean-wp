@@ -20,6 +20,11 @@ use WordPress\Blueprints\Runner;
 use WordPress\Blueprints\RunnerConfiguration;
 
 set_time_limit( 0 );
+
+// Setup takes the run for dead once this lock is free. "e" keeps it out of the processes that the run starts.
+$lock = fopen( __DIR__ . '/run.lock', 'ce' );
+flock( $lock, LOCK_EX );
+
 $state = new State( __DIR__ );
 $tools = new Tools( $state, new Plan( new Release( $state ) ), dirname( __DIR__ ) );
 $setup = $state->get();
@@ -38,7 +43,6 @@ function report( float $percent, string $step ): void {
 	$state->update(
 		function ( $setup ) use ( $percent, $step, $last ) {
 			$setup['run']['percent'] = max( $setup['run']['percent'], (int) $percent );
-			$setup['run']['beat']    = time();
 			if ( $step !== $last && '' !== $step ) {
 				$setup['run']['step']  = $step;
 				$setup['run']['log'][] = $step;
@@ -53,7 +57,7 @@ function report( float $percent, string $step ): void {
 /** Runs one of the scripts that need WordPress loaded. */
 function in_wordpress( string $script, string $site, array $data ): void {
 	$process = proc_open(
-		array( Tools::php(), __DIR__ . "/$script", $site ),
+		array( PHP_BINARY, __DIR__ . "/$script", $site ),
 		array( array( 'pipe', 'r' ), array( 'pipe', 'w' ), array( 'redirect', 1 ) ),
 		$pipes
 	);
@@ -115,15 +119,25 @@ function move_into_place( string $site, string $root, callable $before_switch ):
 
 $work = __DIR__ . '/build-' . bin2hex( random_bytes( 16 ) );
 try {
-	putenv( 'PHP_BINARY=' . Tools::php() );
-	putenv( 'PATH=' . dirname( Tools::php() ) . PATH_SEPARATOR . getenv( 'PATH' ) );
+	// A run that was killed could not clean up.
+	array_map( __NAMESPACE__ . '\remove', glob( __DIR__ . '/build-*' ) );
+
+	putenv( 'PHP_BINARY=' . PHP_BINARY );
+	putenv( 'PATH=' . dirname( PHP_BINARY ) . PATH_SEPARATOR . getenv( 'PATH' ) );
 	$manifest  = $tools->plan->release->manifest();
 	$blueprint = $tools->plan->blueprint( $setup );
+	// Core is already there when the blueprint runs, so the runner only compares versions.
+	$blueprint['wordpressVersion'] = $manifest['version'];
 	mkdir( $work, 0755 );
-	file_put_contents( "$work/.htaccess", "Require all denied\n" );
 
 	report( 1, "Downloading lean WordPress $manifest[version]" );
-	$site = unpack_zip( Release::fetch( $manifest['core'], "$work/core.zip" ), "$work/core", 'wp-load.php' );
+	Release::fetch( $manifest['core'], "$work/core.zip" );
+	if ( ! hash_equals( $manifest['core_sha256'], hash_file( 'sha256', "$work/core.zip" ) ) ) {
+		// The release was published again after setup read it, so the next try has to read it again.
+		$state->update( fn( $setup ) => array_merge( $setup, array( 'manifest' => null ) ) );
+		throw new Setup_Error( 'Lean WordPress does not match the checksum in its release. Try again.' );
+	}
+	$site = unpack_zip( "$work/core.zip", "$work/core", 'wp-load.php' );
 
 	report( 10, 'Downloading the SQLite database driver' );
 	$sqlite  = unpack_zip( Release::fetch( config()['sqlite'], "$work/sqlite.zip" ), "$work/sqlite", 'db.copy' );
@@ -137,7 +151,13 @@ try {
 	foreach ( array( 'AUTH_KEY', 'SECURE_AUTH_KEY', 'LOGGED_IN_KEY', 'NONCE_KEY', 'AUTH_SALT', 'SECURE_AUTH_SALT', 'LOGGED_IN_SALT', 'NONCE_SALT' ) as $name ) {
 		$keys .= "define( '$name', '" . bin2hex( random_bytes( 32 ) ) . "' );\n";
 	}
-	file_put_contents( "$site/wp-config.php", str_replace( '/* KEYS */', $keys, file_get_contents( __DIR__ . '/wp-config-template.txt' ) ) );
+	// WordPress redirects forever if it does not know that visitors use HTTPS.
+	$proxy = array(
+		''       => '',
+		'header' => "// A proxy in front of this server handles HTTPS.\nif ( 'https' === strtolower( strtok( \$_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '', ', ' ) ) ) {\n\t\$_SERVER['HTTPS'] = 'on';\n}\n\n",
+		'always' => "// A proxy in front of this server handles HTTPS and does not say so.\n\$_SERVER['HTTPS'] = 'on';\n\n",
+	)[ $setup['proxy'] ];
+	file_put_contents( "$site/wp-config.php", str_replace( array( '/* KEYS */', "/* PROXY */\n" ), array( $keys, $proxy ), file_get_contents( __DIR__ . '/wp-config-template.txt' ) ) );
 	in_wordpress( 'install.php', $site, array( 'url' => rtrim( $setup['site_url'], '/' ) ) );
 
 	report( 20, 'Applying the blueprint' );
