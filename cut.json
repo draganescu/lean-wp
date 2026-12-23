@@ -1,0 +1,39 @@
+{
+	"packages": {
+		"classic-admin": {
+			"title": "Classic Admin",
+			"requires": [ "local-sign-in", "scripts" ],
+			"paths": [ "wp-admin/" ],
+			"except": [
+				"wp-admin/includes/",
+				"wp-admin/css/view-transitions.css",
+				"wp-admin/css/view-transitions.min.css"
+			]
+		},
+		"local-sign-in": {
+			"title": "Local sign-in",
+			"requires": [ "scripts" ],
+			"paths": [ "wp-login.php", "wp-signup.php", "wp-activate.php" ]
+		},
+		"scripts": {
+			"title": "Block editor, scripts, styles and images",
+			"paths": [ "wp-includes/js/", "wp-includes/css/", "wp-includes/images/" ]
+		},
+		"comment-form": {
+			"title": "Comment form handler",
+			"paths": [ "wp-comments-post.php" ]
+		},
+		"legacy": {
+			"title": "Trackbacks, link export and posting by email",
+			"paths": [ "wp-trackback.php", "wp-links-opml.php", "wp-mail.php" ]
+		},
+		"theme-{name}": {
+			"title": "Theme: {name}",
+			"requires": [ "scripts" ],
+			"paths": [ "wp-content/themes/{name}/" ]
+		}
+	},
+	"dropped": {
+		"paths": [ "xmlrpc.php", "wp-content/plugins/hello.php" ]
+	}
+}

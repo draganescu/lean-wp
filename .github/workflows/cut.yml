@@ -1,0 +1,32 @@
+name: Cut and check
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  cut:
+    name: WordPress ${{ matrix.wordpress }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        wordpress: ['7.1.5', '7.2']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: pdo_sqlite, gd, mbstring
+          coverage: none
+      - run: bin/fetch.sh ${{ matrix.wordpress }} build/wordpress
+      - run: php bin/cut.php build/wordpress build/cut
+      - run: php bin/verify.php build/wordpress build/cut
+      - name: Check lean core
+        run: tests/run.sh build/cut
+      - name: Check lean core with the admin
+        run: tests/run.sh build/cut classic-admin local-sign-in scripts
