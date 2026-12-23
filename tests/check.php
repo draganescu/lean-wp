@@ -63,30 +63,127 @@ function rest( string $method, string $route, ?string $user = null, ?array $data
 	return request( $method, "$url/index.php?$query", null === $data ? '' : json_encode( $data ), $headers );
 }
 
-// The post that every new site starts with.
-$response = request( 'GET', "$url/?p=1" );
-preg_match( '/^Location: (.+)$/mi', implode( "\n", $response['headers'] ), $location );
-$front   = request( 'GET', trim( $location[1] ?? "$url/?p=1" ) );
-$headers = implode( "\n", $front['headers'] );
+/**
+ * Says whether a part is there.
+ */
+function has( string $part ): bool {
+	global $site;
+	return is_file( "$site/wp-includes/lean/parts/$part.txt" );
+}
+
+/**
+ * Lists the scripts, styles and images of this site that a page asks for and does not get.
+ */
+function missing_assets( string $html ): array {
+	global $url;
+	static $status = array();
+	preg_match_all( '#(?:src|href)=["\'](' . preg_quote( $url, '#' ) . '/[^"\']+\.(?:js|css|png|svg|gif)[^"\']*)#', $html, $matches );
+	$missing = array();
+	foreach ( array_unique( $matches[1] ) as $asset ) {
+		$status[ $asset ] ??= request( 'GET', html_entity_decode( $asset ) )['status'];
+		if ( 200 !== $status[ $asset ] ) {
+			$missing[] = $asset;
+		}
+	}
+	return $missing;
+}
+
+/**
+ * Checks that a page is complete, shows a text and gets all of its files.
+ */
+function check_page( string $what, array $response, string $text ): void {
+	$missing = missing_assets( $response['body'] );
+	check(
+		$what . ( $missing ? ' (missing ' . implode( ', ', $missing ) . ')' : '' ),
+		200 === $response['status'] && ! $missing && str_contains( $response['body'], $text ) && str_contains( $response['body'], '</html>' ),
+		$response
+	);
+}
+
+$form = array( 'Content-Type: application/x-www-form-urlencoded' );
 
 echo "Front\n";
-check( 'open a post', 200 === $front['status'], $front );
+if ( array( 'checks' ) === array_map( 'basename', glob( "$site/wp-content/themes/*", GLOB_ONLYDIR ) ) ) {
+	$response = request( 'GET', "$url/" );
+	check( 'without a theme, the site says that it has no pages', 404 === $response['status'] && str_contains( $response['body'], 'no public pages' ), $response );
+}
 
-$has_rest    = is_file( "$site/wp-includes/rest-api/class-wp-rest-server.php" );
-$has_xml_rpc = is_file( "$site/xmlrpc.php" );
-check( $has_rest ? 'it points to the REST API' : 'it does not point to a REST API', $has_rest === str_contains( $headers, 'api.w.org' ), $front );
-check( $has_xml_rpc ? 'it points to XML-RPC' : 'it does not point to XML-RPC', $has_xml_rpc === str_contains( $headers, 'X-Pingback' ), $front );
+// The post that every new site starts with, in the small theme of these checks.
+$response = request( 'GET', "$url/?p=1" );
+preg_match( '/^Location: (.+)$/mi', implode( "\n", $response['headers'] ), $location );
+$post     = trim( $location[1] ?? "$url/?p=1" );
+$front    = request( 'GET', "$post?lean_theme=checks" );
+$headers  = implode( "\n", $front['headers'] );
+check_page( 'open a post', $front, 'Welcome to WordPress' );
+check( has( 'comment-form' ) ? 'it has a comment form' : 'it has no comment form', has( 'comment-form' ) === str_contains( $front['body'], 'wp-comments-post.php' ), $front );
+check( has( 'rest-api' ) ? 'it points to the REST API' : 'it does not point to a REST API', has( 'rest-api' ) === str_contains( $headers, 'api.w.org' ), $front );
+check( has( 'xml-rpc' ) ? 'it points to XML-RPC' : 'it does not point to XML-RPC', has( 'xml-rpc' ) === str_contains( $headers, 'X-Pingback' ), $front );
 
-if ( ! is_file( "$site/wp-includes/class-wp-customize-manager.php" ) ) {
+$response = request( 'GET', "$url/?feed=rss2" );
+check( 'open the feed', 200 === $response['status'] && str_contains( $response['body'], 'Hello world!' ), $response );
+if ( ! has( 'classic-themes' ) ) {
 	$response = request( 'GET', "$url/?customize_changeset_uuid=00000000-0000-4000-8000-000000000000" );
 	check( 'a Customizer address does no harm', $response['status'] < 500, $response );
 }
-$response = request( 'GET', trim( $location[1] ?? "$url/?p=1" ) . '?embed=true' );
+$response = request( 'GET', "$post?embed=true" );
 check( 'an embed address does no harm', $response['status'] < 500, $response );
+foreach ( array( "$url/?tb=1&p=1", "{$post}trackback/" ) as $trackback ) {
+	$response = request( 'GET', $trackback );
+	check( 'a trackback address leads to the post', in_array( $response['status'], array( 301, 302 ), true ), $response );
+}
+
+$locked   = "$url/?p={$credentials['locked']}&post_type=post";
+$response = request( 'GET', "$locked&lean_theme=checks" );
+if ( preg_match( '/^Location: (.+)$/mi', implode( "\n", $response['headers'] ), $location ) ) {
+	$locked   = trim( $location[1] );
+	$response = request( 'GET', $locked );
+}
+preg_match( '#<form action="([^"]+)" class="post-password-form#', $response['body'], $action );
+check( 'a post with a password asks for it', ! empty( $action[1] ) && ! str_contains( $response['body'], 'The secret' ), $response );
+$response = request( 'POST', html_entity_decode( $action[1] ?? $url ), http_build_query( array( 'post_password' => 'open', 'redirect_to' => $locked ) ), $form );
+preg_match( '/^Set-Cookie: (wp-postpass_[^;]+)/mi', implode( "\n", $response['headers'] ), $cookie );
+$response = request( 'GET', $locked, '', array( 'Cookie: ' . ( $cookie[1] ?? '' ) ) );
+check( 'the password opens it', str_contains( $response['body'], 'The secret' ), $response );
+
+// This block shows the old comments template, and an author can add it to a post.
+$response = request( 'GET', "$url/?feed=rss2&withoutcomments=1&p={$credentials['comments']}" );
+check( 'the old comments block does no harm', $response['status'] < 500, $response );
+
+echo "Addresses that plugins use\n";
+$response = request( 'POST', "$url/wp-admin/admin-ajax.php?lean_theme=checks", 'action=lean_checks', $form );
+check( 'admin-ajax.php runs the action of a plugin', 200 === $response['status'] && 'It answers' === $response['body'], $response );
+$response = request( 'POST', "$url/wp-admin/admin-ajax.php", 'action=heartbeat', $form );
+check( 'admin-ajax.php knows its own actions only with the admin', ( has( 'classic-admin' ) ? 200 : 400 ) === $response['status'], $response );
+$response = request( 'POST', "$url/wp-admin/admin-ajax.php", 'action=add-category', array( ...$form, 'Authorization: Basic ' . base64_encode( "author:{$credentials['author']}" ) ) );
+check( 'admin-ajax.php survives an action without code', $response['status'] < 500, $response );
+$response = request( 'POST', "$url/wp-admin/admin-post.php", 'action=lean_checks', $form );
+check( 'admin-post.php runs the action of a plugin', 200 === $response['status'] && str_contains( $response['body'], 'It answers' ), $response );
+
+echo "Parts with one address\n";
+foreach (
+	array(
+		'comment-form'  => array( 'wp-comments-post.php', 'GET', 405 ),
+		'link-export'   => array( 'wp-links-opml.php', 'GET', 200 ),
+		'local-sign-in' => array( 'wp-login.php', 'GET', 200 ),
+		'post-by-email' => array( 'wp-mail.php', 'GET', 403 ),
+		'trackbacks'    => array( 'wp-trackback.php/1', 'GET', 302 ),
+		'xml-rpc'       => array( 'xmlrpc.php', 'GET', 405 ),
+	) as $part => list( $path, $method, $status )
+) {
+	$response = request( $method, "$url/$path" );
+	$expected = has( $part ) ? $status : 404;
+	check( "$path answers with $expected", $expected === $response['status'], $response );
+	if ( 'local-sign-in' === $part && has( $part ) ) {
+		check_page( 'the sign-in page is complete', $response, 'id="loginform"' );
+	}
+}
 
 $themes = array();
 foreach ( glob( "$site/wp-content/themes/*/style.css" ) as $style ) {
 	$theme            = basename( dirname( $style ) );
+	if ( 'checks' === $theme ) {
+		continue;
+	}
 	$themes[ $theme ] = is_file( dirname( $style ) . '/templates/index.html' ) ? 'block' : 'classic';
 }
 if ( $themes ) {
@@ -94,11 +191,16 @@ if ( $themes ) {
 }
 foreach ( $themes as $theme => $kind ) {
 	$response = request( 'GET', "$url/?lean_theme=$theme" );
+	if ( 'block' === $kind && ! has( 'block-themes' ) ) {
+		check( "$theme (block) needs its plugin", 404 === $response['status'] && str_contains( $response['body'], 'no public pages' ), $response );
+		continue;
+	}
 	$styled   = 'classic' === $kind || str_contains( $response['body'], 'global-styles-inline-css' );
-	check( "$theme ($kind) shows the front page", 200 === $response['status'] && $styled && str_contains( $response['body'], 'Hello world!' ) && str_contains( $response['body'], '</html>' ), $response );
+	check_page( "$theme ($kind) shows the front page", $response, 'Hello world!' );
+	check( 'with its styles', $styled, $response );
 }
 
-if ( $has_rest ) {
+if ( has( 'rest-api' ) ) {
 	echo "REST API: content\n";
 	$run = uniqid();
 
@@ -161,25 +263,28 @@ if ( $has_rest ) {
 	check( 'an administrator can delete', true === ( $response['json']['deleted'] ?? false ), $response );
 
 	echo "REST API: extension points\n";
+	$response = request( 'GET', "$url/wp-json/lean-checks/v1/hello" );
+	check( 'wp-json answers for a plugin', array( 'hello' => 'world' ) === $response['json'], $response );
+
 	$response = rest( 'GET', '/wp/v2/plugins', 'admin' );
 	check( 'list plugins', 200 === $response['status'], $response );
 
 	$response = rest( 'GET', '/wp-abilities/v1/abilities', 'admin' );
 	check( 'list abilities', 200 === $response['status'] && ! empty( $response['json'] ), $response );
 } else {
-	$response = rest( 'GET', '/wp/v2/posts' );
+	$response = rest( 'GET', '/lean-checks/v1/hello' );
 	check( 'nothing answers as a REST API', null === $response['json'], $response );
 	$response = request( 'GET', "$url/wp-json/" );
 	check( 'wp-json is not found', 404 === $response['status'], $response );
 }
 
-if ( $has_xml_rpc ) {
+if ( has( 'xml-rpc' ) ) {
 	$call     = '<?xml version="1.0"?><methodCall><methodName>demo.sayHello</methodName><params/></methodCall>';
 	$response = request( 'POST', "$url/xmlrpc.php", $call, array( 'Content-Type: text/xml' ) );
 	check( 'XML-RPC answers', str_contains( $response['body'], 'Hello!' ), $response );
 }
 
-if ( is_file( "$site/wp-login.php" ) && is_file( "$site/wp-admin/index.php" ) ) {
+if ( has( 'classic-admin' ) ) {
 	echo "Admin\n";
 	$response = request(
 		'POST',
@@ -191,17 +296,15 @@ if ( is_file( "$site/wp-login.php" ) && is_file( "$site/wp-admin/index.php" ) ) 
 	check( 'sign in', 302 === $response['status'] && count( $cookies[1] ) > 1, $response );
 
 	$screens = array( 'index.php', 'edit.php', 'post-new.php', 'post.php?post=1&action=edit&lean_classic_editor=1', 'upload.php', 'edit-comments.php', 'themes.php', 'plugins.php', 'users.php', 'options-general.php' );
-	$classic = array_search( 'classic', $themes, true );
-	if ( $classic ) {
-		array_push( $screens, "widgets.php?lean_theme=$classic", "nav-menus.php?lean_theme=$classic", "customize.php?lean_theme=$classic" );
-	}
+	$classic = array_search( 'classic', $themes, true ) ?: 'checks';
+	array_push( $screens, "widgets.php?lean_theme=$classic", "nav-menus.php?action=edit&menu=0&lean_theme=$classic", "customize.php?lean_theme=$classic" );
 	$block = array_search( 'block', $themes, true );
 	if ( $block ) {
 		$screens[] = "site-editor.php?p=%2F&lean_theme=$block";
 	}
 	foreach ( $screens as $screen ) {
 		$response = request( 'GET', "$url/wp-admin/$screen", '', array( 'Cookie: ' . implode( '; ', $cookies[1] ) ) );
-		check( "open $screen", 200 === $response['status'] && str_contains( $response['body'], '</html>' ), $response );
+		check_page( "open $screen", $response, '</html>' );
 	}
 }
 

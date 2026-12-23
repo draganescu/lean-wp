@@ -1,0 +1,15 @@
+diff --git a/wp-includes/blocks.php b/wp-includes/blocks.php
+index 3b6ee11..3d79041 100644
+--- a/wp-includes/blocks.php
++++ b/wp-includes/blocks.php
+@@ -116,3 +116,4 @@ function get_block_asset_url( $path ) {
+ 	if ( ! isset( $template_paths_norm[ $template ] ) ) {
+-		$template_paths_norm[ $template ] = wp_normalize_path( realpath( get_template_directory() ) );
++		// Without a theme, an empty path would match the files of every plugin.
++		$template_paths_norm[ $template ] = wp_normalize_path( realpath( get_template_directory() ) ?: get_template_directory() );
+ 	}
+@@ -126,3 +127,3 @@ function get_block_asset_url( $path ) {
+ 		if ( ! isset( $template_paths_norm[ $stylesheet ] ) ) {
+-			$template_paths_norm[ $stylesheet ] = wp_normalize_path( realpath( get_stylesheet_directory() ) );
++			$template_paths_norm[ $stylesheet ] = wp_normalize_path( realpath( get_stylesheet_directory() ) ?: get_stylesheet_directory() );
+ 		}

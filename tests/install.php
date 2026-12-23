@@ -27,4 +27,9 @@ foreach ( array( 'admin' => $admin['user_id'], 'author' => $author ) as $name =>
 	$credentials[ $name ] = WP_Application_Passwords::create_new_application_password( $user_id, array( 'name' => 'Checks' ) )[0];
 }
 
+// Posts that the checks open as a visitor.
+wp_set_current_user( $author );
+$credentials['locked']   = wp_insert_post( array( 'post_title' => 'Locked', 'post_content' => 'The secret', 'post_status' => 'publish', 'post_password' => 'open' ) );
+$credentials['comments'] = wp_insert_post( array( 'post_title' => 'Old comments', 'post_content' => '<!-- wp:comments {"legacy":true} /-->', 'post_status' => 'publish' ) );
+
 echo json_encode( $credentials );

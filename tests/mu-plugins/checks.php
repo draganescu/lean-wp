@@ -48,6 +48,34 @@ if ( isset( $_GET['lean_classic_editor'] ) ) {
 	add_filter( 'use_block_editor_for_post', '__return_false' );
 }
 
+// Many plugins extend this class while they load.
+class Lean_Checks_Widget extends WP_Widget {
+	public function __construct() {
+		parent::__construct( 'lean_checks', 'Checks' );
+	}
+}
+
+add_action( 'widgets_init', static fn() => register_widget( 'Lean_Checks_Widget' ) );
+
+add_action(
+	'rest_api_init',
+	static function () {
+		register_rest_route(
+			'lean-checks/v1',
+			'/hello',
+			array(
+				'methods'             => WP_REST_Server::READABLE,
+				'permission_callback' => '__return_true',
+				'callback'            => static fn() => array( 'hello' => 'world' ),
+			)
+		);
+	}
+);
+
+foreach ( array( 'wp_ajax_lean_checks', 'wp_ajax_nopriv_lean_checks', 'admin_post_nopriv_lean_checks' ) as $lean_hook ) {
+	add_action( $lean_hook, static fn() => wp_die( 'It answers', '', array( 'response' => 200 ) ) );
+}
+
 add_filter( 'pre_wp_mail', '__return_true' );
 
 add_filter(

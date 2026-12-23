@@ -1,11 +1,10 @@
 #!/usr/bin/env bash
-# Builds the installer and the plugin that installs plugins from GitHub.
-# Usage: bin/package-installer.sh <version> <dir>
+# Adds the installer and the plugin that installs plugins from GitHub to the release that bin/pack.php made.
+# Usage: bin/package-installer.sh <release-dir>
 set -euo pipefail
 
-version=${1:?Usage: bin/package-installer.sh <version> <dir>}
-mkdir -p "${2:?Usage: bin/package-installer.sh <version> <dir>}"
-out=$(realpath "$2")
+out=$(realpath "${1:?Usage: bin/package-installer.sh <release-dir>}")
+version=$(jq -re .version "$out/manifest.json")
 here=$(cd "$(dirname "$0")/.." && pwd)
 
 toolkit=v0.10.2
@@ -25,4 +24,16 @@ rm -f "$out/lean-installer.zip" "$out/lean-github-plugins.zip"
 cp -R "$here/installer/lean-github-plugins" "$work/"
 sed -i "s/^\( \* Version: *\).*/\1$version/" "$work/lean-github-plugins/lean-github-plugins.php"
 (cd "$work" && zip -qr "$out/lean-github-plugins.zip" lean-github-plugins)
-echo "lean-installer.zip and lean-github-plugins.zip are in $out"
+
+describe() {
+	jq -n --arg asset "$1" --arg sha256 "$(sha256sum "$out/$1" | cut -d ' ' -f 1)" --argjson bytes "$(stat -c %s "$out/$1")" '$ARGS.named'
+}
+jq --argjson installer "$(describe lean-installer.zip)" --argjson plugin "$(describe lean-github-plugins.zip)" '
+	.version as $version | .installer = $installer
+	| .items |= map(select(.name != "lean-github-plugins")) + [{
+		name: "lean-github-plugins", kind: "plugin", title: "Plugins from GitHub", version: $version,
+		main: "lean-github-plugins/lean-github-plugins.php", requires: []
+	} + $plugin]
+' "$out/manifest.json" > "$work/manifest.json"
+cp "$work/manifest.json" "$out/manifest.json"
+echo "Added lean-installer.zip and lean-github-plugins.zip to $out"

@@ -1,11 +1,22 @@
+diff --git a/wp-admin/includes/list-table.php b/wp-admin/includes/list-table.php
+index 5651447..f768954 100644
+--- a/wp-admin/includes/list-table.php
++++ b/wp-admin/includes/list-table.php
+@@ -68,2 +68,6 @@ function _get_list_table( $class_name, $args = array() ) {
+ 		foreach ( (array) $core_classes[ $class_name ] as $required ) {
++			// The class can be in a part that is missing.
++			if ( ! is_file( ABSPATH . 'wp-admin/includes/class-wp-' . $required . '-list-table.php' ) ) {
++				return false;
++			}
+ 			require_once ABSPATH . 'wp-admin/includes/class-wp-' . $required . '-list-table.php';
 diff --git a/wp-settings.php b/wp-settings.php
-index 46f44fa..b4dd658 100644
+index 23f60b9..2ca0211 100644
 --- a/wp-settings.php
 +++ b/wp-settings.php
-@@ -323,3 +323,5 @@ require ABSPATH . WPINC . '/nav-menu-template.php';
+@@ -324,3 +324,5 @@ require ABSPATH . WPINC . '/nav-menu-template.php';
  require ABSPATH . WPINC . '/nav-menu.php';
 -require ABSPATH . WPINC . '/admin-bar.php';
-+if ( is_file( ABSPATH . WPINC . '/admin-bar.php' ) ) {
++if ( lean_has( 'classic-admin' ) ) {
 +	require ABSPATH . WPINC . '/admin-bar.php';
 +}
  require ABSPATH . WPINC . '/class-wp-application-passwords.php';

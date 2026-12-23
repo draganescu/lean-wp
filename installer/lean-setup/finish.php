@@ -24,8 +24,17 @@ foreach ( get_plugins() as $file => $plugin ) {
 	$result     = activate_plugin( $file );
 	$problems[] = $plugin['Name'] . ': ' . ( is_wp_error( $result ) ? $result->get_error_message() : 'it was not active after the run.' );
 }
-if ( $data['theme'] && wp_get_theme()->errors() ) {
-	$problems[] = 'Theme: ' . wp_get_theme()->errors()->get_error_message();
+// The blueprint runner starts the theme before the plugins, and WordPress refuses a theme without the parts it needs.
+$theme = $data['theme'] ? array_key_first( wp_get_themes() ) : null;
+if ( $theme ) {
+	$ready = validate_theme_requirements( $theme );
+	if ( is_wp_error( $ready ) ) {
+		$problems[] = 'Theme: ' . $ready->get_error_message();
+	} elseif ( get_stylesheet() !== $theme ) {
+		switch_theme( $theme );
+	}
+} elseif ( $data['theme'] ) {
+	$problems[] = 'The theme was not installed.';
 }
 if ( $problems ) {
 	echo 'Some plugins or the theme did not start. ' . wp_strip_all_tags( implode( ' ', $problems ) );

@@ -20,21 +20,55 @@ _lean_remove_routes( '#^/wp/v2/(font-collections|font-families|global-styles)(/|
 function wp_register_block_style_variations_from_theme_json_partials( $variations ) {}
 
 /** Stand-in: the block keeps the colors that were saved with it. */
-function wp_apply_colors_support( $block_type, $block_attributes ) {
+function wp_apply_colors_support( WP_Block_Type $block_type, array $block_attributes ): array {
 	return array();
 }
 
 /** Stand-in: fonts that were installed earlier stay where they are. */
 function wp_get_font_dir() {
-	$uploads = wp_get_upload_dir();
-	return array(
-		'path'    => $uploads['basedir'] . '/fonts',
-		'url'     => $uploads['baseurl'] . '/fonts',
-		'subdir'  => '',
-		'basedir' => $uploads['basedir'] . '/fonts',
-		'baseurl' => $uploads['baseurl'] . '/fonts',
-		'error'   => false,
+	return wp_font_dir( false );
+}
+
+/** Stand-in: see wp_get_font_dir(). */
+function wp_font_dir( $create_dir = true ) {
+	$uploads = wp_upload_dir( null, $create_dir );
+	$path    = untrailingslashit( $uploads['basedir'] ) . '/fonts';
+	$url     = untrailingslashit( $uploads['baseurl'] ) . '/fonts';
+	/** This filter is documented in wp-includes/fonts.php */
+	return apply_filters(
+		'font_dir',
+		array(
+			'path'    => $path,
+			'url'     => $url,
+			'subdir'  => '',
+			'basedir' => $path,
+			'baseurl' => $url,
+			'error'   => false,
+		)
 	);
+}
+
+/** Stand-in: pages load no fonts. */
+function wp_print_font_faces( $fonts = array() ) {}
+
+/** Stand-in: see wp_print_font_faces(). */
+function wp_print_font_faces_from_style_variations() {}
+
+/** Stand-in: see wp_print_font_faces(). */
+function wp_register_font_collection( string $slug, array $args ) {
+	return _lean_missing( 'theme-support' );
+}
+
+/** Stand-in: see wp_print_font_faces(). */
+function wp_unregister_font_collection( string $slug ) {
+	return false;
+}
+
+/** Stand-in: images keep their own colors. */
+final class WP_Duotone {
+	public static function get_filter_svg_from_preset( $preset ) {
+		return '';
+	}
 }
 
 /** Stand-in: no layouts, so no styles for them. */
@@ -43,11 +77,11 @@ function wp_get_layout_definitions() {
 }
 
 /** Stand-in: only styled hover and focus states need this. */
-function wp_get_state_text_clip_escape( $state_style, $base_clip ) {
+function wp_get_state_text_clip_escape( array $state_style, string $base_clip ): array {
 	return array();
 }
 
 /** Stand-in: see wp_get_state_text_clip_escape(). */
-function wp_get_state_text_fill_reset( $state_style ) {
+function wp_get_state_text_fill_reset( array $state_style ): array {
 	return array();
 }

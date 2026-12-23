@@ -4,39 +4,90 @@ on:
   pull_request:
   push:
     branches: [main]
+  # release.yml runs this first, so a release has passed the same checks.
+  workflow_call:
 
 permissions:
   contents: read
 
 jobs:
   cut:
-    name: WordPress ${{ matrix.wordpress }}
+    name: Cut the latest WordPress
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # 2.41.0
+        with:
+          php-version: '8.3'
+          extensions: zip
+          coverage: none
+      - run: php bin/fetch.php latest build/wordpress
+      - run: php bin/cut.php build/wordpress build/cut
+      - run: php bin/verify.php build/wordpress build/cut
+      - run: php bin/pack.php build/cut build/release
+      - run: bin/package-installer.sh build/release
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release
+          path: build/release
+          if-no-files-found: error
+
+  # These run on the packed files, the ones that people download.
+  check:
+    name: ${{ matrix.name }}
+    needs: cut
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        wordpress: ['7.1.5', '7.2']
+        include:
+          - name: Lean core
+            run: tests/run.sh build/release
+          - name: Everything
+            run: tests/run.sh build/release all
+          - name: The admin with a classic and a block theme
+            theme: true
+            run: tests/run.sh build/release lean-classic-admin twentytwentyfive
+          - name: The installer
+            run: php tests/installer.php build/release
+          - name: Each plugin alone
+            run: tests/each.sh build/release alone
+          - name: Everything but one plugin
+            run: tests/each.sh build/release without
+          - name: WooCommerce with each plugin alone
+            woocommerce: true
+            run: tests/run.sh build/release && tests/each.sh build/release alone
+          - name: WooCommerce with everything but one plugin
+            woocommerce: true
+            run: tests/run.sh build/release all && tests/each.sh build/release without
     steps:
-      - uses: actions/checkout@v4
-      - uses: shivammathur/setup-php@v2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # 2.41.0
         with:
           php-version: '8.3'
-          extensions: pdo_sqlite, gd, mbstring
+          extensions: curl, pdo_sqlite, gd, mbstring, zip
           coverage: none
-      - run: bin/fetch.sh ${{ matrix.wordpress }} build/wordpress
-      - run: php bin/cut.php build/wordpress build/cut
-      - run: php bin/verify.php build/wordpress build/cut
-      - name: Check lean core
-        run: tests/run.sh build/cut
-      - name: Check lean core with the REST API
-        run: tests/run.sh build/cut rest-api
-      - name: Check lean core with the admin
-        run: tests/run.sh build/cut classic-admin
-      - name: Check lean core with a classic theme
-        run: tests/run.sh build/cut theme-twentytwentyone
-      - name: Check lean core with a block theme
-        run: tests/run.sh build/cut theme-twentytwentyfive
-      - name: Check a multisite network
-        run: tests/run.sh build/cut multisite
-      - name: Check every package together
-        run: tests/run.sh build/cut $(ls build/cut/packages)
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release
+          path: build/release
+      - name: Get a classic theme, because WordPress comes without one
+        if: matrix.theme
+        run: |
+          git clone --quiet --depth 1 --branch 7.2 --filter=blob:none --sparse https://github.com/WordPress/WordPress.git build/mirror
+          git -C build/mirror sparse-checkout set wp-content/themes/twentytwentyone
+          echo "EXTRA=$PWD/build/mirror/wp-content/themes/twentytwentyone" >> "$GITHUB_ENV"
+      - name: Get WooCommerce 11.4.1
+        if: matrix.woocommerce
+        run: |
+          curl -fsSL --retry 3 -o build/woocommerce.zip https://github.com/woocommerce/woocommerce/releases/download/11.4.1/woocommerce.zip
+          echo "33059bd2dec09c0574a876d29f2a03f990ab01a778d95acd086d45ff6cad298b  build/woocommerce.zip" | sha256sum --check
+          unzip -q build/woocommerce.zip -d build/plugins
+          # WooCommerce does these on full WordPress too.
+          echo 'KNOWN=_load_textdomain_just_in_time.*woocommerce|WC_WCCOM_Site_Installer|WC_Admin_Upload_Downloadable_Product' >> "$GITHUB_ENV"
+          echo "EXTRA=$PWD/build/plugins/woocommerce" >> "$GITHUB_ENV"
+      - run: ${{ matrix.run }}

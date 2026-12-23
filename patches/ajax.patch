@@ -1,0 +1,19 @@
+diff --git a/wp-admin/admin-ajax.php b/wp-admin/admin-ajax.php
+index e62c285..9f8ebe9 100644
+--- a/wp-admin/admin-ajax.php
++++ b/wp-admin/admin-ajax.php
+@@ -38,3 +38,5 @@ require_once ABSPATH . 'wp-admin/includes/admin.php';
+ /** Load Ajax Handlers for WordPress Core */
+-require_once ABSPATH . 'wp-admin/includes/ajax-actions.php';
++if ( lean_has( 'classic-admin' ) ) {
++	require_once ABSPATH . 'wp-admin/includes/ajax-actions.php';
++}
+ 
+@@ -159,2 +161,3 @@ $core_actions_post = array_merge( $core_actions_post, $core_actions_post_depreca
+ 
++if ( lean_has( 'classic-admin' ) ) {
+ // Register core Ajax calls.
+@@ -171,2 +174,3 @@ add_action( 'wp_ajax_nopriv_generate-password', 'wp_ajax_nopriv_generate_passwor
+ add_action( 'wp_ajax_nopriv_heartbeat', 'wp_ajax_nopriv_heartbeat', 1 );
++}
+ 

@@ -1,30 +1,30 @@
 diff --git a/wp-admin/includes/upgrade.php b/wp-admin/includes/upgrade.php
-index 5aadc22..57c9cca 100644
+index 5aadc22..ed9fcfb 100644
 --- a/wp-admin/includes/upgrade.php
 +++ b/wp-admin/includes/upgrade.php
 @@ -546,2 +546,8 @@ function wp_install_maybe_enable_pretty_permalinks() {
  
 +		// Without XML-RPC there is no such header, so look for the short link of the post.
-+		if ( ! is_file( ABSPATH . 'xmlrpc.php' ) && $first_post ) {
++		if ( ! lean_has( 'xml-rpc' ) && $first_post ) {
 +			$link_header       = implode( ', ', (array) wp_remote_retrieve_header( $response, 'link' ) );
 +			$pretty_permalinks = str_contains( $link_header, '<' . wp_get_shortlink( $first_post->ID ) . '>' );
 +		}
 +
  		if ( $pretty_permalinks ) {
 diff --git a/wp-includes/comment.php b/wp-includes/comment.php
-index 6a1641c..80f1c69 100644
+index 6a1641c..3e7242c 100644
 --- a/wp-includes/comment.php
 +++ b/wp-includes/comment.php
 @@ -3629,2 +3629,6 @@ function wp_maybe_disable_xmlrpc_pingback_for_environment( $methods ) {
  function pingback( $content, $post ) {
-+	if ( ! is_file( ABSPATH . 'xmlrpc.php' ) ) {
++	if ( ! lean_has( 'xml-rpc' ) ) {
 +		return array();
 +	}
 +
  	require_once ABSPATH . WPINC . '/class-IXR.php';
 @@ -3805,2 +3809,6 @@ function trackback( $trackback_url, $title, $excerpt, $post_id ) {
  function weblog_ping( $server = '', $path = '' ) {
-+	if ( ! is_file( ABSPATH . 'xmlrpc.php' ) ) {
++	if ( ! lean_has( 'xml-rpc' ) ) {
 +		return;
 +	}
 +
