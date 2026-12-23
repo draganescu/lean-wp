@@ -2,7 +2,7 @@
 
 Cuts a WordPress release down to a lean core and turns the rest into optional packages.
 
-The fork is a list of cuts and a few small patches, not a copy of WordPress. Each new release goes through the same script, so upstream fixes keep arriving.
+The fork is a list of cuts, a few small patches and seven short files, not a copy of WordPress. Each new release goes through the same script, so upstream fixes keep arriving.
 
 ## Use it
 
@@ -31,43 +31,58 @@ Nothing is thrown away: every removed file is in exactly one package.
 
 | Package | Contents | Requires |
 | --- | --- | --- |
-| `classic-admin` | The `wp-admin` screens | `local-sign-in`, `rest-api`, `scripts` |
+| `block-themes` | Block templates and template parts | `theme-support` |
+| `classic-admin` | The `wp-admin` screens, the code only they use, and the toolbar | `block-themes`, `classic-editor`, `classic-themes`, `local-sign-in`, `rest-api`, `scripts`, `theme-support` |
+| `classic-editor` | The classic editor and TinyMCE | `scripts` |
+| `classic-themes` | Widgets, classic menus and the Customizer | `scripts`, `theme-support` |
 | `comment-form` | `wp-comments-post.php` | |
 | `hello-dolly` | The Hello Dolly plugin | |
 | `link-export` | `wp-links-opml.php` | |
 | `local-sign-in` | `wp-login.php` | `scripts` |
-| `multisite-sign-up` | Sign-up and activation on a multisite network | `local-sign-in` |
+| `multisite-sign-up` | Sign-up and activation on a multisite network | `local-sign-in`, `theme-support` |
 | `post-by-email` | `wp-mail.php` | |
 | `rest-api` | The REST server and all its routes | |
 | `scripts` | The block editor and all other scripts, styles and images | |
-| `theme-*` | One package per bundled theme | `scripts` |
+| `theme-support` | What both kinds of theme use: block styles, fonts and fallback templates | `scripts` |
+| `theme-*` | One package per bundled theme | `scripts`, and `block-themes` or `classic-themes` |
 | `trackbacks` | `wp-trackback.php` | |
 | `xml-rpc` | `xmlrpc.php`, its server and client, and outgoing pingbacks | |
 
-Two kinds of `wp-admin` file stay in core. `wp-admin/includes` is a library that core itself loads, and core reads `view-transitions.css` while it starts.
+### What stays in core, and why
 
-Plugins that use the REST API need the `rest-api` package. A plugin that extends one of its classes stops the site without it. Core keeps `rest-api.php` and the request and response classes, because other parts of core call them.
+- **Most of `wp-admin/includes`.** It is a library that core loads for uploads, installs and updates. Core also reads `view-transitions.css` while it starts.
+- **`theme.php`, `template.php` and `WP_Theme`.** Hundreds of places in core call them.
+- **The code that reads `theme.json`.** Core uses it to clean styles that untrusted users save.
+- **The code for hidden blocks and custom CSS on blocks.** Without it, hidden blocks would show, and untrusted users could save CSS.
+- **`rest-api.php` and the request and response classes.** Other parts of core call them.
 
-## Patches
+### What plugins need
 
-Most parts leave without a change to core. Two do not, so each has a patch in [`patches/`](patches):
+- A plugin that extends a REST API class needs `rest-api`.
+- A plugin that adds a widget, a sidebar or a classic menu needs `classic-themes`.
+- A plugin that shows the classic editor needs `classic-editor`.
+- A plugin that calls `admin-ajax.php`, on the front end too, needs `classic-admin`.
 
-- `rest-api.patch` loads the REST API only if its files are there, and stops core from pointing to it.
-- `xml-rpc.patch` does the same for XML-RPC and pingbacks. The installer used the pingback header to test pretty permalinks, so it now looks for the short link of the post instead.
+Without the package, such a plugin can stop the site.
+
+## Changes to core
+
+- [`patches/`](patches) makes core load a part only if its files are there. `xml-rpc.patch` also changes the installer: it used the pingback header to test pretty permalinks, so it now looks for the short link of the post instead.
+- [`additions/`](additions) holds one short file for each part that core has hooks or calls for. It is loaded only while that part is missing. It removes the hooks, hides REST API routes that cannot work, and stands in for the few functions that core still calls.
 
 The patches fit WordPress 7.1 and 7.2. If a new release changes the lines around them, the cut stops.
 
 ## What is checked
 
 - `bin/cut.php` stops if a rule no longer matches anything or a patch no longer fits, because that means WordPress changed something.
-- `bin/verify.php` confirms that core and the packages add up to the release, byte for byte, apart from the patches.
-- `tests/run.sh` installs a cut on SQLite, then checks content and permissions inside WordPress and the public site over HTTP. Name packages after the directory to add them, and their own checks run too:
+- `bin/verify.php` confirms that core and the packages add up to the release, byte for byte, apart from `patches/` and `additions/`.
+- `tests/run.sh` installs a cut on SQLite, then checks content and permissions inside WordPress and the public site over HTTP. It also checks that no hook in core calls missing code. Name packages after the directory to add them. The packages that they require come along, and their own checks run too:
 
   ```sh
-  tests/run.sh build/cut classic-admin local-sign-in rest-api scripts
+  tests/run.sh build/cut classic-admin
   ```
 
-The checks do not cover MySQL, multisite, the front end or the block editor in a browser. They do not run core's own test suite.
+The checks do not cover MySQL, multisite, or anything in a browser, such as the block editor. They do not run core's own test suite.
 
 ## Not done yet
 

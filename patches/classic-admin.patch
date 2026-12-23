@@ -1,0 +1,11 @@
+diff --git a/wp-settings.php b/wp-settings.php
+index 46f44fa..b4dd658 100644
+--- a/wp-settings.php
++++ b/wp-settings.php
+@@ -323,3 +323,5 @@ require ABSPATH . WPINC . '/nav-menu-template.php';
+ require ABSPATH . WPINC . '/nav-menu.php';
+-require ABSPATH . WPINC . '/admin-bar.php';
++if ( is_file( ABSPATH . WPINC . '/admin-bar.php' ) ) {
++	require ABSPATH . WPINC . '/admin-bar.php';
++}
+ require ABSPATH . WPINC . '/class-wp-application-passwords.php';

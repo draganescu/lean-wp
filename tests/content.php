@@ -11,6 +11,7 @@ require_once ABSPATH . 'wp-admin/includes/file.php';
 require_once ABSPATH . 'wp-admin/includes/media.php';
 require_once ABSPATH . 'wp-admin/includes/image.php';
 require_once ABSPATH . 'wp-admin/includes/plugin.php';
+require_once ABSPATH . 'wp-admin/includes/post.php';
 
 $failures = 0;
 
@@ -57,6 +58,10 @@ check(
 );
 check( 'render its blocks', str_contains( apply_filters( 'the_content', get_post( $book )->post_content ), 'Hello <a' ) );
 
+$hidden = '<!-- wp:paragraph {"metadata":{"blockVisibility":false}} --><p>Secret</p><!-- /wp:paragraph -->';
+check( 'a hidden block stays hidden', ! str_contains( do_blocks( $hidden ), 'Secret' ) );
+check( 'read the styles of the theme', is_string( wp_get_global_stylesheet() ) );
+
 $file = wp_tempnam( 'pixel.png' );
 file_put_contents( $file, base64_decode( 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==' ) );
 $image = media_handle_sideload( array( 'name' => 'pixel.png', 'tmp_name' => $file ) );
@@ -74,6 +79,9 @@ check( 'an administrator can edit and delete', current_user_can( 'edit_post', $b
 
 wp_set_current_user( $author );
 check( 'an author can write', current_user_can( 'edit_posts' ) );
+$styles = array( 'isGlobalStylesUserThemeJSON' => true, 'version' => 3, 'styles' => array( 'css' => 'body{color:red}', 'color' => array( 'text' => 'expression(evil)', 'background' => '#fff' ) ) );
+$saved  = wp_unslash( apply_filters( 'content_save_pre', wp_slash( wp_json_encode( $styles ) ) ) );
+check( 'styles from an author are cleaned', str_contains( $saved, '#fff' ) && ! str_contains( $saved, 'evil' ) && ! str_contains( $saved, 'red' ) );
 check( 'an author cannot edit the work of others', ! current_user_can( 'edit_post', $book ) );
 
 wp_set_current_user( 0 );
@@ -89,6 +97,22 @@ $ability = wp_get_ability( 'core/get-site-info' );
 check( 'run an ability', $ability && ! is_wp_error( $ability->execute() ) );
 
 echo "Parts\n";
+require_once ABSPATH . 'wp-admin/includes/class-wp-upgrader.php';
+$orphans = array();
+foreach ( $GLOBALS['wp_filter'] as $hook => $callbacks ) {
+	// Only the admin runs these, and it loads their code first.
+	if ( str_starts_with( $hook, 'wp_ajax_' ) ) {
+		continue;
+	}
+	foreach ( $callbacks->callbacks as $entries ) {
+		foreach ( $entries as $entry ) {
+			if ( ! is_callable( $entry['function'], false, $name ) ) {
+				$orphans[] = "$hook: $name";
+			}
+		}
+	}
+}
+check( 'no hook calls missing code' . ( $orphans ? ' (' . implode( ', ', $orphans ) . ')' : '' ), ! $orphans );
 check( 'pretty permalinks were detected', '' !== get_option( 'permalink_structure' ) );
 check( 'REST API ' . ( is_dir( ABSPATH . 'wp-includes/rest-api/endpoints' ) ? 'is loaded' : 'is gone' ), is_dir( ABSPATH . 'wp-includes/rest-api/endpoints' ) === class_exists( 'WP_REST_Server' ) );
 

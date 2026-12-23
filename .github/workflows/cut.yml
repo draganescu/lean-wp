@@ -31,6 +31,10 @@ jobs:
       - name: Check lean core with the REST API
         run: tests/run.sh build/cut rest-api
       - name: Check lean core with the admin
-        run: tests/run.sh build/cut classic-admin local-sign-in rest-api scripts
+        run: tests/run.sh build/cut classic-admin
+      - name: Check lean core with a classic theme
+        run: tests/run.sh build/cut theme-twentytwentyone
+      - name: Check lean core with a block theme
+        run: tests/run.sh build/cut theme-twentytwentyfive
       - name: Check every package together
         run: tests/run.sh build/cut $(ls build/cut/packages)

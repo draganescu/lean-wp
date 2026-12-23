@@ -1,6 +1,6 @@
 <?php
 /**
- * Checks that a cut adds up to the release it came from, byte for byte, apart from the patches.
+ * Checks that a cut adds up to the release it came from, byte for byte, apart from patches/ and additions/.
  *
  * Usage: php bin/verify.php <wordpress-dir> <cut-dir>
  */
@@ -24,9 +24,25 @@ foreach ( array( "$cut/core", ...glob( "$cut/packages/*", GLOB_ONLYDIR ) ) as $p
 	}
 }
 
-$expected = list_files( $source );
-$missing  = array_diff( $expected, array_keys( $found ) );
-$extra    = array_diff( array_keys( $found ), $expected );
+// Build the files that differ from the release a second time, to know exactly how they should look.
+$rules   = read_rules();
+$patched = array_unique( array_merge( ...array_map( 'patched_files', patches( $rules ) ) ) );
+$scratch = sys_get_temp_dir() . '/lean-wp-' . bin2hex( random_bytes( 8 ) );
+copy_files( $source, $scratch, $patched );
+finish_core( $scratch, $rules );
+register_shutdown_function( static fn() => exec( 'rm -r ' . escapeshellarg( $scratch ) ) );
+
+$expected = array();
+foreach ( list_files( $source ) as $file ) {
+	$expected[ $file ] = hash_file( 'sha256', "$source/$file" );
+}
+$changed = list_files( $scratch );
+foreach ( $changed as $file ) {
+	$expected[ $file ] = hash_file( 'sha256', "$scratch/$file" );
+}
+
+$missing = array_keys( array_diff_key( $expected, $found ) );
+$extra   = array_keys( array_diff_key( $found, $expected ) );
 if ( $missing || $extra ) {
 	fail(
 		sprintf(
@@ -38,35 +54,18 @@ if ( $missing || $extra ) {
 	);
 }
 
-// Patch copies of the original files, to know exactly how the patched ones should look.
-$patches = patches( read_rules() );
-$patched = array_unique( array_merge( ...array_map( 'patched_files', $patches ) ) );
-$scratch = sys_get_temp_dir() . '/lean-wp-' . bin2hex( random_bytes( 8 ) );
-foreach ( $patched as $file ) {
-	if ( ! is_dir( dirname( "$scratch/$file" ) ) ) {
-		mkdir( dirname( "$scratch/$file" ), 0700, true );
-	}
-	copy( "$source/$file", "$scratch/$file" );
-}
-foreach ( $patches as $patch ) {
-	apply_patch( $scratch, $patch );
-}
-
-$hashes = array();
-foreach ( $patched as $file ) {
-	$hashes[ $file ] = hash_file( 'sha256', "$scratch/$file" );
-	unlink( "$scratch/$file" );
-}
-
 foreach ( $found as $file => $part ) {
-	if ( ( $hashes[ $file ] ?? hash_file( 'sha256', "$source/$file" ) ) !== hash_file( 'sha256', "$part/$file" ) ) {
-		fail( "$file is not what the release and the patches give." );
+	if ( hash_file( 'sha256', "$part/$file" ) !== $expected[ $file ] ) {
+		fail( "$file is not what the release, patches/ and additions/ give." );
+	}
+	if ( in_array( $file, $changed, true ) && "$cut/core" !== $part ) {
+		fail( "$file has changes, so it belongs in core and not in $part." );
 	}
 }
 
 printf(
-	"All %d files match WordPress %s. %d of them carry only the changes in patches/.\n",
-	count( $found ),
+	"All files of WordPress %s are there. %d have small patches, %d were added, and the rest are unchanged.\n",
 	wordpress_version( $source ),
-	count( $patched )
+	count( $patched ),
+	count( $changed ) - count( $patched )
 );

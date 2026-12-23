@@ -77,6 +77,27 @@ $has_xml_rpc = is_file( "$site/xmlrpc.php" );
 check( $has_rest ? 'it points to the REST API' : 'it does not point to a REST API', $has_rest === str_contains( $headers, 'api.w.org' ), $front );
 check( $has_xml_rpc ? 'it points to XML-RPC' : 'it does not point to XML-RPC', $has_xml_rpc === str_contains( $headers, 'X-Pingback' ), $front );
 
+if ( ! is_file( "$site/wp-includes/class-wp-customize-manager.php" ) ) {
+	$response = request( 'GET', "$url/?customize_changeset_uuid=00000000-0000-4000-8000-000000000000" );
+	check( 'a Customizer address does no harm', $response['status'] < 500, $response );
+}
+$response = request( 'GET', trim( $location[1] ?? "$url/?p=1" ) . '?embed=true' );
+check( 'an embed address does no harm', $response['status'] < 500, $response );
+
+$themes = array();
+foreach ( glob( "$site/wp-content/themes/*/style.css" ) as $style ) {
+	$theme            = basename( dirname( $style ) );
+	$themes[ $theme ] = is_file( dirname( $style ) . '/templates/index.html' ) ? 'block' : 'classic';
+}
+if ( $themes ) {
+	echo "Themes\n";
+}
+foreach ( $themes as $theme => $kind ) {
+	$response = request( 'GET', "$url/?lean_theme=$theme" );
+	$styled   = 'classic' === $kind || str_contains( $response['body'], 'global-styles-inline-css' );
+	check( "$theme ($kind) shows the front page", 200 === $response['status'] && $styled && str_contains( $response['body'], 'Hello world!' ) && str_contains( $response['body'], '</html>' ), $response );
+}
+
 if ( $has_rest ) {
 	echo "REST API: content\n";
 	$run = uniqid();
@@ -169,7 +190,16 @@ if ( is_file( "$site/wp-login.php" ) && is_file( "$site/wp-admin/index.php" ) ) 
 	preg_match_all( '/^Set-Cookie: ([^;]+)/mi', implode( "\n", $response['headers'] ), $cookies );
 	check( 'sign in', 302 === $response['status'] && count( $cookies[1] ) > 1, $response );
 
-	foreach ( array( 'index.php', 'edit.php', 'post-new.php', 'plugins.php', 'options-general.php' ) as $screen ) {
+	$screens = array( 'index.php', 'edit.php', 'post-new.php', 'post.php?post=1&action=edit&lean_classic_editor=1', 'upload.php', 'edit-comments.php', 'themes.php', 'plugins.php', 'users.php', 'options-general.php' );
+	$classic = array_search( 'classic', $themes, true );
+	if ( $classic ) {
+		array_push( $screens, "widgets.php?lean_theme=$classic", "nav-menus.php?lean_theme=$classic", "customize.php?lean_theme=$classic" );
+	}
+	$block = array_search( 'block', $themes, true );
+	if ( $block ) {
+		$screens[] = "site-editor.php?p=%2F&lean_theme=$block";
+	}
+	foreach ( $screens as $screen ) {
 		$response = request( 'GET', "$url/wp-admin/$screen", '', array( 'Cookie: ' . implode( '; ', $cookies[1] ) ) );
 		check( "open $screen", 200 === $response['status'] && str_contains( $response['body'], '</html>' ), $response );
 	}

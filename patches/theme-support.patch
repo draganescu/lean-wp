@@ -1,0 +1,40 @@
+diff --git a/wp-settings.php b/wp-settings.php
+index f108811..810a0e4 100644
+--- a/wp-settings.php
++++ b/wp-settings.php
+@@ -197,3 +197,5 @@ require ABSPATH . WPINC . '/class-wp-theme-json.php';
+ require ABSPATH . WPINC . '/class-wp-theme-json-resolver.php';
+-require ABSPATH . WPINC . '/class-wp-duotone.php';
++if ( is_file( ABSPATH . WPINC . '/class-wp-duotone.php' ) ) {
++	require ABSPATH . WPINC . '/class-wp-duotone.php';
++}
+ require ABSPATH . WPINC . '/global-styles-and-settings.php';
+@@ -444,2 +446,3 @@ require ABSPATH . WPINC . '/block-supports/custom-classname.php';
+ require ABSPATH . WPINC . '/block-supports/generated-classname.php';
++if ( is_file( ABSPATH . WPINC . '/block-supports/settings.php' ) ) {
+ require ABSPATH . WPINC . '/block-supports/settings.php';
+@@ -447,3 +450,5 @@ require ABSPATH . WPINC . '/block-supports/elements.php';
+ require ABSPATH . WPINC . '/block-supports/colors.php';
++}
+ require ABSPATH . WPINC . '/block-supports/typography.php';
++if ( is_file( ABSPATH . WPINC . '/block-supports/border.php' ) ) {
+ require ABSPATH . WPINC . '/block-supports/border.php';
+@@ -457,2 +462,3 @@ require ABSPATH . WPINC . '/block-supports/background.php';
+ require ABSPATH . WPINC . '/block-supports/block-style-variations.php';
++}
+ require ABSPATH . WPINC . '/block-supports/aria-label.php';
+@@ -461,3 +467,5 @@ require ABSPATH . WPINC . '/block-supports/block-visibility.php';
+ require ABSPATH . WPINC . '/block-supports/custom-css.php';
+-require ABSPATH . WPINC . '/block-supports/states.php';
++if ( is_file( ABSPATH . WPINC . '/block-supports/states.php' ) ) {
++	require ABSPATH . WPINC . '/block-supports/states.php';
++}
+ require ABSPATH . WPINC . '/style-engine.php';
+@@ -468,2 +476,3 @@ require ABSPATH . WPINC . '/style-engine/class-wp-style-engine-css-rules-store.p
+ require ABSPATH . WPINC . '/style-engine/class-wp-style-engine-processor.php';
++if ( is_file( ABSPATH . WPINC . '/fonts/class-wp-font-face-resolver.php' ) ) {
+ require ABSPATH . WPINC . '/fonts/class-wp-font-face-resolver.php';
+@@ -474,2 +483,3 @@ require ABSPATH . WPINC . '/fonts/class-wp-font-utils.php';
+ require ABSPATH . WPINC . '/fonts.php';
++}
+ require ABSPATH . WPINC . '/class-wp-script-modules.php';

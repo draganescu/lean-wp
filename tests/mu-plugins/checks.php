@@ -38,6 +38,16 @@ add_filter(
 	}
 );
 
+// The checks name a theme in the address, so that one site can try them all.
+if ( isset( $_GET['lean_theme'] ) ) {
+	$lean_theme = static fn() => $_GET['lean_theme'];
+	add_filter( 'pre_option_template', $lean_theme );
+	add_filter( 'pre_option_stylesheet', $lean_theme );
+}
+if ( isset( $_GET['lean_classic_editor'] ) ) {
+	add_filter( 'use_block_editor_for_post', '__return_false' );
+}
+
 add_filter( 'pre_wp_mail', '__return_true' );
 
 add_filter(

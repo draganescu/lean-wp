@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Builds a throwaway site from a cut, installs it on SQLite and runs the checks.
 # Usage: tests/run.sh <cut-dir> [package...]
+# The packages that they require come along.
 set -euo pipefail
 
 cut=$(realpath "${1:?Usage: tests/run.sh <cut-dir> [package...]}")
@@ -32,9 +33,20 @@ trap cleanup EXIT
 
 site="$work/site"
 
-echo "== lean core${*:+ with $*}"
+# shellcheck disable=SC2016
+packages=$(php -r '
+	$requires = array_column( json_decode( file_get_contents( $argv[1] ), true )["packages"], "requires", "name" );
+	$packages = array_slice( $argv, 2 );
+	for ( $i = 0; $i < count( $packages ); $i++ ) {
+		isset( $requires[ $packages[ $i ] ] ) || exit( 1 );
+		$packages = array_values( array_unique( array_merge( $packages, $requires[ $packages[ $i ] ] ) ) );
+	}
+	echo implode( " ", $packages );
+' "$cut/manifest.json" "$@") || { echo "There is no such package: $*"; exit 1; }
+
+echo "== lean core${packages:+ with $packages}"
 cp -R "$cut/core" "$site"
-for package in "$@"; do
+for package in $packages; do
 	cp -R "$cut/packages/$package/." "$site/"
 done
 
