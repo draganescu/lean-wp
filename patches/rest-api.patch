@@ -1,0 +1,12 @@
+diff --git a/wp-settings.php b/wp-settings.php
+index 083611a..dc24f8a 100644
+--- a/wp-settings.php
++++ b/wp-settings.php
+@@ -344,2 +344,3 @@ require ABSPATH . WPINC . '/rest-api/class-wp-rest-request.php';
+ require ABSPATH . WPINC . '/rest-api/endpoints/class-wp-rest-controller.php';
++if ( lean_has( 'rest-api' ) ) {
+ require ABSPATH . WPINC . '/rest-api/endpoints/class-wp-rest-posts-controller.php';
+@@ -402,2 +403,3 @@ require ABSPATH . WPINC . '/rest-api/search/class-wp-rest-term-search-handler.ph
+ require ABSPATH . WPINC . '/rest-api/search/class-wp-rest-post-format-search-handler.php';
++}
+ require ABSPATH . WPINC . '/sitemaps.php';

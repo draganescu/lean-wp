@@ -1,0 +1,12 @@
+diff --git a/wp-settings.php b/wp-settings.php
+index a38eacc..396d78a 100644
+--- a/wp-settings.php
++++ b/wp-settings.php
+@@ -37,2 +37,3 @@ require ABSPATH . WPINC . '/compat.php';
+ require ABSPATH . WPINC . '/load.php';
++require ABSPATH . WPINC . '/lean/parts.php';
+ 
+@@ -475,2 +476,3 @@ require ABSPATH . WPINC . '/speculative-loading.php';
+ require ABSPATH . WPINC . '/view-transitions.php';
++require ABSPATH . WPINC . '/lean/load.php';
+ 

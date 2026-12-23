@@ -1,1 +1,110 @@
 # lean-wp
+
+Cuts each WordPress release into a lean core and turns everything else into plugins you can add.
+
+The repository holds a list of cuts, a few small patches and some short files, not a copy of WordPress. Each new release goes through the same script, so upstream fixes keep arriving.
+
+## Install it
+
+Every [release](https://github.com/draganescu/lean-wp/releases) has these files:
+
+- `lean-core.zip`: WordPress without the parts below. It unpacks to `wordpress/`, like the official download.
+- `lean-<part>.zip`: one plugin for each removed part
+- The bundled themes, Hello Dolly and Akismet, each as its own zip
+- `manifest.json`: every file with its version, checksum and requirements, in the order to install them
+
+Install lean core as you would install WordPress. Then put the plugins you want in `wp-content/plugins` and activate them in the order of the manifest.
+
+A plugin puts its files back at their original paths when you activate it, and takes them away when you deactivate it. Core uses them from the next request on. So other plugins find each file, class and address where they expect it. For this, PHP needs to be able to write to the WordPress directory.
+
+A new lean core has no web pages, no sign-in screen, no admin and no web API. Add a theme and the plugins you need before you use it.
+
+### Versions
+
+A release has the version of the WordPress it is cut from, always with three numbers: WordPress 7.2 becomes 7.2.0. Lean core and the `lean-` plugins must have the same version. Themes, Hello Dolly and Akismet are unchanged copies, so they keep their own version and update from WordPress.org.
+
+## The plugins
+
+| Plugin | Contents | Requires |
+| --- | --- | --- |
+| `lean-scripts` | Block editor, scripts, styles and images |  |
+| `lean-theme-support` | Theme support: block styles and fonts | `lean-scripts` |
+| `lean-block-themes` | Block theme support | `lean-theme-support` |
+| `lean-comment-form` | Comment form handler |  |
+| `lean-classic-editor` | Classic editor | `lean-scripts` |
+| `lean-classic-themes` | Classic theme support: widgets, menus and the Customizer | `lean-scripts`, `lean-theme-support` |
+| `lean-local-sign-in` | Local sign-in | `lean-scripts` |
+| `lean-rest-api` | REST API |  |
+| `lean-classic-admin` | Classic Admin | `lean-block-themes`, `lean-classic-editor`, `lean-classic-themes`, `lean-local-sign-in`, `lean-rest-api`, `lean-scripts`, `lean-theme-support` |
+| `lean-link-export` | Link export |  |
+| `lean-multisite` | Multisite: networks of sites |  |
+| `lean-multisite-admin` | Multisite admin screens | `lean-classic-admin`, `lean-multisite` |
+| `lean-multisite-sign-up` | Multisite sign-up and activation | `lean-local-sign-in`, `lean-multisite` |
+| `lean-post-by-email` | Posting by email |  |
+| `lean-trackbacks` | Incoming trackbacks |  |
+| `lean-xml-rpc` | XML-RPC and pingbacks |  |
+
+Themes require `lean-comment-form`, `lean-scripts`, and `lean-block-themes` or `lean-classic-themes`.
+
+### What other plugins need
+
+Lean core is for plugins and themes that work with WordPress 7.2 or later. It keeps the functions and base classes that they call or extend while they load, and stands in for those whose part is missing. So a plugin that adds a widget, a REST route or an admin screen does not stop the site. It just has no effect until the part is there:
+
+- A REST route answers only with `lean-rest-api`. That includes the HTTP server of the MCP Adapter.
+- Widgets and classic menus show only with `lean-classic-themes`.
+- Admin screens need `lean-classic-admin`, and the classic editor (`wp_editor()`) needs `lean-classic-editor`.
+- A site that is already a multisite network needs `lean-multisite`. It stops without it.
+- `admin-ajax.php` and `admin-post.php` are in core, for the actions of plugins. The actions of WordPress itself come with `lean-classic-admin`.
+
+Scripts and styles of WordPress, such as jQuery, need `lean-scripts`. Without it, a plugin's own scripts still load, but those that build on WordPress scripts do not work.
+
+### What stays in core, and why
+
+- **Most of `wp-admin/includes`.** It is a library for uploads, installs and updates.
+- **`theme.php`, `template.php`, `WP_Theme` and `theme-compat/`.** Hundreds of places call them.
+- **The code that reads `theme.json`.** Core uses it to clean styles that untrusted users save.
+- **The code for hidden blocks and custom CSS on blocks.** Without it, hidden blocks would show, and untrusted users could save CSS.
+- **The checks for multisite.** About 50 files ask whether the site is a network. On a single site this does nothing.
+- **The REST server class and the base classes for REST controllers, widgets and menus.** Plugins extend them while they load.
+
+### Good to know
+
+- While a part is off, its data does not follow. For example, the REST API is not told about a change, and menus do not notice a deleted page.
+- If WordPress crashes, it emails a link to `wp-login.php`. That link works only with `lean-local-sign-in`.
+- Lean core does not offer core updates, because the ones from WordPress.org would bring full WordPress back. Updates from this repository are not built yet, so do not run a real site on this.
+
+## Make a release
+
+Run the **Release** action. It downloads the latest WordPress, checks it against the checksums of WordPress.org, cuts it, runs all checks and publishes the result. If there is already a release for that version, it is replaced once the new one is complete.
+
+## Work on it
+
+You need PHP 8.1 or later with SQLite and zip, plus git, jq and unzip.
+
+```sh
+php bin/fetch.php latest build/wordpress
+php bin/cut.php build/wordpress build/cut
+php bin/verify.php build/wordpress build/cut
+php bin/pack.php build/cut build/release
+tests/run.sh build/release
+```
+
+- [`cut.json`](cut.json) says which file goes to which part. Files that no rule names stay in core.
+- [`patches/`](patches) makes core load a part only if it is there, and fixes the few places that cannot do without one.
+- [`additions/`](additions) holds the code that installs and removes parts, and one short file for each part that core has hooks or calls for. That file is loaded only while the part is missing. It removes the hooks and stands in for the functions that others still call.
+- [`templates/part.php`](templates/part.php) is the main file of each `lean-` plugin.
+
+### What is checked
+
+- `bin/cut.php` stops if a rule no longer matches anything or a patch no longer fits, because that means WordPress changed something.
+- `bin/verify.php` confirms that core and the parts add up to the release, byte for byte, apart from `patches/` and `additions/`.
+- `tests/run.sh` installs lean core on SQLite and activates the plugins you name. It checks content and permissions, the public site, the web APIs, the admin screens and a multisite network, as far as the parts are there. It fails on any PHP warning. Then it deactivates the plugins and checks that lean core is back to what it was.
+- `tests/each.sh` does that for each plugin alone, and for everything but one plugin.
+- The checks also run with WooCommerce, which has to sell a product on lean core.
+
+```sh
+tests/run.sh build/release lean-classic-admin twentytwentyfive
+tests/run.sh build/release all -lean-rest-api
+```
+
+They do not cover MySQL, networks that use subdomains, or anything in a browser, such as the block editor. They do not run core's own test suite.
