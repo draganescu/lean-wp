@@ -87,7 +87,7 @@ class Tools {
 		return 'This server sets up a new WordPress site. WordPress is not installed yet. '
 			. 'Ask the person what the site is for, build the blueprint with blueprint_update, show it to them, and call blueprint_run when they agree. '
 			. 'This WordPress starts very small: no admin, no theme, no REST API and no sign-in page. Each is an optional part that catalog_search lists. '
-			. 'Someone who wants to manage the site needs an admin, and catalog_search lists the choices. Most plugins from wordpress.org expect lean-classic-admin, which brings lean-rest-api. '
+			. 'Someone who wants to manage the site needs an admin, and catalog_search lists the choices. todays-wordpress is everything that a normal WordPress site has. If the blueprint comes back with a warning, tell the person before you run it. Most plugins from wordpress.org expect lean-classic-admin, which brings lean-rest-api. '
 			. 'Without a theme the site has no public pages. '
 			. 'The person approves code from GitHub, lets agents work on the finished site and becomes the owner on the setup screen, the page where they copied this address. You cannot do those for them.';
 	}
@@ -125,6 +125,7 @@ class Tools {
 		if ( 'planning' === $state['phase'] ) {
 			$out['server']            = $this->server();
 			$out['waiting_for_owner'] = $this->plan->waiting( $state );
+			$out['warning']           = $this->plan->warning( $state );
 			if ( $run['error'] ) {
 				$out['last_run'] = array( 'error' => $run['error'], 'log' => array_slice( $run['log'], -10 ) );
 			}
@@ -223,6 +224,7 @@ class Tools {
 			'plugins'           => $plugins,
 			'agent_access'      => $this->plan->lets_agents_in( $state['choices']['plugins'] ),
 			'waiting_for_owner' => $this->plan->waiting( $state ),
+			'warning'           => $this->plan->warning( $state ),
 		);
 	}
 
