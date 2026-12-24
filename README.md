@@ -122,15 +122,59 @@ Scripts and styles of WordPress, such as jQuery, need `lean-scripts`. Without it
 
 ## The installer
 
-`installer/` sets up a new site from a release of this repository. The person opens the site in a browser, and their AI agent plans it with them.
+`installer/` sets up a new site from a release of this repository. The person opens the site in a browser, and their AI agent plans it with them. Or the person tells the agent "set up mysite.com", and the agent starts.
 
-1. Put the contents of `lean-installer.zip` in an empty web folder and open its address. The browser that presses Start owns the setup.
+1. Put the contents of `lean-installer.zip` in an empty web folder. Open its address and press Start, or let an agent [start the setup](#let-an-agent-start). The browser that presses Start owns the setup.
 2. The screen shows an MCP address. Any agent that speaks MCP can use it without signing in, because the address holds a key. The person can also plan the site on the screen, without an agent.
-3. The plan is a [blueprint](https://github.com/WordPress/php-toolkit): the title, options, a theme and plugins. It never holds code to run. Plugins come from the release, wordpress.org or GitHub.
+3. The plan is a [blueprint](https://github.com/WordPress/php-toolkit): the title, options, a theme, plugins, and the first pages and posts. It never holds code to run. Plugins come from the release, wordpress.org or GitHub.
 4. The person or the agent starts the run. It installs lean core, then the blueprint runner of php-toolkit does the rest in a separate folder. The site moves into place only if everything worked.
-5. The person creates the owner's account. Both keys stop working and the installer deletes itself.
+5. The person becomes the owner with the [sign-in of the site](#become-the-owner). All keys stop working and the installer deletes itself.
 
-Only the person can approve code from GitHub, let agents work on the finished site, or become the owner.
+Only the owner of the setup can approve code from GitHub, let agents work on the finished site, or become the owner of the site.
+
+### Let an agent start
+
+The address of a new site tells an agent what to do. The agent sends one request, with the address as it opened it:
+
+```sh
+curl -d 'url=https://mysite.com/' 'https://mysite.com/?setup-new'
+```
+
+| In the answer | Meaning |
+| --- | --- |
+| `site` | The address of the site |
+| `tools` | The MCP address. It also takes plain POST requests, so the agent does not need an MCP client. |
+| `claim` | The claim link, which the agent gives to the person |
+| `next` | How to go on |
+
+- The person opens the claim link and presses Continue. That browser then owns the setup, before or after the installation.
+- The link works once. The first browser that presses Continue uses it up. Opening the link does not.
+- **The agent holds the claim link, so it could use the link itself** and then approve code or become the owner. Setup cannot prevent that. The person would see that the link was already used, and should then not use the site.
+- If the link is lost or somebody else used it, start again on the server. Before the installation, delete `lean-setup/state.php`. After it, empty the folder and unpack the installer again.
+- If a host set `setup_key`, only a request with `&setup-key=<key>` can start the setup.
+
+### Become the owner
+
+The last page of setup asks for an email address, and then offers what the plan has:
+
+| Sign-in in the plan | The person uses |
+| --- | --- |
+| Local sign-in, or none | A new username and password. With `lean-oauth`, agents then connect through the site's own OAuth server. |
+| Another service, such as WordPress.com | An account there |
+| Both | Either |
+
+A sign-in plugin adds its service with two filters. Setup knows no service by name.
+
+- `lean_setup_claim` gets `array( 'password' => true, 'links' => array() )`. The plugin adds a link with `label` and `url`, and sets `password` to false if the site is not meant to take passwords. If no plugin adds a link, the person always gets the password form.
+- `lean_setup_owner` creates the owner once the service said who the person is: `apply_filters( 'lean_setup_owner', null, $username )`. It returns the new administrator, already signed in, a `WP_Error`, or null if this browser does not own a setup that waits for an owner.
+
+Then the plugin sends the browser to `site_url( '/' )`, where setup finishes, or to `site_url( '/?setup-problem' )` if something failed. In that case setup offers a password too, so that nobody is locked out.
+
+### The first pages and posts
+
+An agent can write up to 20 pages and posts with `content` in `blueprint_update`, with 100,000 bytes of text together. They can be published or drafts. They replace the sample page and post of WordPress. Setup takes out scripts, forms and embedded frames.
+
+In the blueprint they are standard `content`. The installer adds them itself, because the runner of php-toolkit 0.10.2 ignores the title, type and status of a post. Setup cannot choose a page as the front page yet, and cannot add images.
 
 ### What setup offers
 

@@ -1,7 +1,7 @@
 <?php
 /**
  * Checks a site after its blueprint ran and prepares it for its owner.
- * Usage: php finish.php <site>, with {"root", "theme", "plugins"} on standard input.
+ * Usage: php finish.php <site>, with {"root", "theme", "plugins", "content"} on standard input.
  */
 
 if ( 'cli' !== PHP_SAPI ) {
@@ -54,6 +54,23 @@ if ( $data['theme'] && ! isset( $themes[ get_stylesheet() ] ) ) {
 if ( $problems ) {
 	echo 'Some plugins or the theme did not start. ' . wp_strip_all_tags( implode( ' ', $problems ) );
 	exit( 1 );
+}
+
+if ( $data['content'] ) {
+	foreach ( array( 'hello-world' => 'post', 'sample-page' => 'page' ) as $slug => $type ) {
+		$sample = get_page_by_path( $slug, OBJECT, $type );
+		$sample && wp_delete_post( $sample->ID, true );
+	}
+	foreach ( $data['content'] as $post ) {
+		// Nobody is signed in here, so nothing else says what this HTML may hold.
+		$post['post_title']   = sanitize_text_field( $post['post_title'] );
+		$post['post_content'] = wp_kses_post( $post['post_content'] );
+		$result               = wp_insert_post( wp_slash( $post ), true );
+		if ( is_wp_error( $result ) ) {
+			echo 'Could not add "' . $post['post_title'] . '": ' . $result->get_error_message();
+			exit( 1 );
+		}
+	}
 }
 
 wp_mkdir_p( WPMU_PLUGIN_DIR );

@@ -60,6 +60,22 @@ class Tools {
 						'tagline'        => $text( 'One line about the site.' ),
 						'language'       => $text( 'A WordPress locale, such as de_DE.' ),
 						'theme'          => $text( 'A theme name from catalog_search. An empty string means no theme.' ),
+						'content'        => array(
+							'type'        => 'array',
+							'description' => 'The first pages and posts. This list replaces the one before. Without it, the site starts with the sample page and post of WordPress.',
+							'maxItems'    => Plan::MAX_CONTENT,
+							'items'       => array(
+								'type'                 => 'object',
+								'properties'           => array(
+									'type'    => array( 'type' => 'string', 'enum' => array( 'page', 'post' ) ),
+									'title'   => $text( 'The title, without HTML.' ),
+									'content' => $text( 'The text as WordPress block markup or plain HTML. Scripts, forms and embedded frames are taken out.' ),
+									'status'  => array( 'type' => 'string', 'enum' => array( 'publish', 'draft' ), 'default' => 'publish' ),
+								),
+								'required'             => array( 'type', 'title', 'content' ),
+								'additionalProperties' => false,
+							),
+						),
 						'options'        => array(
 							'type'                 => 'object',
 							'description'          => 'Site options.',
@@ -89,7 +105,8 @@ class Tools {
 			. 'This WordPress starts very small: no admin, no theme, no REST API and no sign-in page. Each is an optional part that catalog_search lists. '
 			. 'Someone who wants to manage the site needs an admin, and catalog_search lists the choices. todays-wordpress is everything that a normal WordPress site has. If the blueprint comes back with a warning, tell the person before you run it. Most plugins from wordpress.org expect lean-classic-admin, which brings lean-rest-api. '
 			. 'Without a theme the site has no public pages. '
-			. 'The person approves code from GitHub, lets agents work on the finished site and becomes the owner on the setup screen, the page where they copied this address. You cannot do those for them.';
+			. 'The person approves code from GitHub, lets agents work on the finished site and becomes the owner on the setup screen: the page where they copied this address, or the claim link that you got when you started the setup. Do not do those for them.'
+			. ' You can write the first pages and posts with the content of blueprint_update.';
 	}
 
 	public function call( string $name, array $arguments ): array {
@@ -131,13 +148,13 @@ class Tools {
 			}
 			$out['next'] = $out['server']['problems']
 				? 'This server cannot run setup until its problems are solved.'
-				: ( $out['waiting_for_owner'] ? 'The owner has to approve code from GitHub on the setup screen.' : 'Build the blueprint, then call blueprint_run.' );
+				: ( $out['waiting_for_owner'] ? 'The owner has to approve code from GitHub on the setup screen. If you started the setup, the claim link opens it.' : 'Build the blueprint, then call blueprint_run.' );
 		} elseif ( 'running' === $state['phase'] ) {
 			$out += array( 'percent' => $run['percent'], 'step' => $run['step'], 'log' => array_slice( $run['log'], -10 ) );
 			$out['next'] = 'Call setup_status again in a few seconds.';
 		} else {
 			$out['agent_access'] = $this->plan->lets_agents_in( $state['choices']['plugins'] );
-			$out['next']         = 'WordPress is installed. Ask the person to go back to the setup screen and become the owner. This address stops working after that.'
+			$out['next']         = 'WordPress is installed. Ask the person to become the owner on the setup screen. If you started the setup, give them the claim link, which opens it. This address stops working after that.'
 				. ( $out['agent_access'] ? ' The setup screen then shows them how to connect an agent to the site.' : '' );
 		}
 		return $out;

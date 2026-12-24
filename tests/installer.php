@@ -62,6 +62,12 @@ function request( string $url, ?array $body = null, array $headers = array(), st
 	return array( curl_getinfo( $curl, CURLINFO_RESPONSE_CODE ), json_decode( $raw, true ), $raw, $session );
 }
 
+/** Sends the request that starts a setup for an agent. */
+function start_as_agent( string $address, array $headers = array(), string $query = '' ): array {
+	global $url;
+	return request( "$url?setup-new$query", array( 'url' => $address ), $headers );
+}
+
 function owner( string $action, array $data = array(), string $browser = 'owner' ): array {
 	global $url, $work;
 	return request( "$url?setup-api=$action", $data, array( 'X-Lean-Setup: 1' ), "$work/$browser.cookies" );
@@ -79,6 +85,12 @@ function ability( string $name, array $input ): array {
 	$call   = array( 'name' => 'mcp-adapter-execute-ability', 'arguments' => array( 'ability_name' => $name, 'parameters' => $input ) );
 	$answer = request( $claim[1]['agent']['url'], array( 'jsonrpc' => '2.0', 'id' => 2, 'method' => 'tools/call', 'params' => $call ), array( ...$auth, "Mcp-Session-Id: $session" ) );
 	return json_decode( $answer[1]['result']['content'][0]['text'] ?? '', true ) ?? array( 'error' => $answer[2] );
+}
+
+function setup_state(): array {
+	global $site;
+	$file = "$site/lean-setup/state.php";
+	return is_file( $file ) ? json_decode( substr( file_get_contents( $file ), strlen( "<?php exit; ?>\n" ) ), true ) : array();
 }
 
 function finished(): array {
@@ -109,6 +121,36 @@ $config = preg_replace_callback(
 file_put_contents( "$site/lean-setup/config.php", $config );
 serve( $site, $ports[0], "$work/site.log" );
 serve( $release, $ports[1], "$work/release.log" );
+
+echo "== A setup that an agent starts\n";
+$state_file = "$site/lean-setup/state.php";
+$visit      = request( $url );
+check( 'an agent that opens the address reads how to start', str_contains( $visit[2], "curl -d 'url=$url' '$url?setup-new'" ) && ! str_contains( $visit[2], '<' ), $visit );
+$page = request( $url, null, array( 'Accept: text/html' ) );
+check( 'a browser gets the page with the same instructions', str_contains( $page[2], 'id="start"' ) && str_contains( $page[2], '?setup-new' ), $page );
+check( 'reading an address starts nothing', 405 === request( "$url?setup-new" )[0] && empty( setup_state()['agent_key'] ) );
+check( 'another web page cannot start it', 403 === start_as_agent( $url, array( 'Origin: https://example.com' ) )[0] );
+check( 'the address has to be the one of this site', 400 === start_as_agent( 'https://example.com/' )[0] );
+file_put_contents( "$site/lean-setup/config.php", str_replace( "'setup_key' => ''", "'setup_key' => 'host'", $config ) );
+check( 'the key of a host keeps others out', 403 === start_as_agent( $url )[0] && 403 === start_as_agent( $url, array(), '&setup-key=wrong' )[0] );
+check( 'the host starts it with the key', 201 === start_as_agent( $url, array(), '&setup-key=host' )[0] );
+unlink( $state_file );
+file_put_contents( "$site/lean-setup/config.php", $config );
+
+$new = start_as_agent( $url );
+check( 'the agent starts it', 201 === $new[0] && isset( $new[1]['site'], $new[1]['tools'], $new[1]['claim'], $new[1]['next'] ), $new );
+check( 'nobody else can start it after that', 400 === start_as_agent( $url )[0] && 400 === owner( 'start', array( 'url' => $url ), 'stranger' )[0] );
+check( 'a visitor cannot get in', 403 === request( $url )[0] && 403 === owner( 'state', array(), 'stranger' )[0] );
+$mcp = $new[1]['tools'];
+list( $link, $key ) = explode( '#', $new[1]['claim'] );
+check( 'the agent plans the site', 'Mine' === ( agent( 'blueprint_update', array( 'title' => 'Mine' ) )['blueprint']['siteOptions']['blogname'] ?? '' ) );
+check( 'the tools do not give away the claim link', ! str_contains( json_encode( array( agent( 'setup_status' ), agent( 'blueprint_get' ) ) ), $key ) );
+check( 'opening the claim link does not use it up', str_contains( request( $link )[2], 'id="take"' ) && str_contains( request( $link )[2], 'id="take"' ) );
+check( 'a wrong key does not claim', 400 === owner( 'take', array( 'key' => 'wrong' ), 'stranger' )[0] );
+check( 'the person gets in with it', 200 === owner( 'take', array( 'key' => $key ), 'person' )[0] && 'Mine' === ( owner( 'state', array(), 'person' )[1]['choices']['title'] ?? '' ) );
+check( 'the link works once', 400 === owner( 'take', array( 'key' => $key ), 'stranger' )[0] && str_contains( request( $link )[2], 'already used' ) );
+check( 'the agent can still plan', ! isset( agent( 'blueprint_get' )['error'] ) );
+unlink( $state_file );
 
 echo "== Before the installation\n";
 $started = owner( 'start', array( 'url' => $url, 'address' => $url, 'site_url' => $url ) );
@@ -156,6 +198,17 @@ $only = agent( 'blueprint_update', array( 'remove_plugins' => array( 'local-sign
 check( 'WordPress.com alone does not', isset( $only['blueprint'] ) && ! str_contains( json_encode( $only['blueprint'] ), 'lean_password_sign_in' ), $only );
 agent( 'blueprint_update', array( 'remove_plugins' => array( 'wordpress-com' ) ) );
 
+foreach ( array(
+	'another type'        => array( 'type' => 'attachment', 'title' => 'A', 'content' => '' ),
+	'another status'      => array( 'type' => 'page', 'title' => 'A', 'content' => '', 'status' => 'private' ),
+	'an unknown field'    => array( 'type' => 'page', 'title' => 'A', 'content' => '', 'ID' => 1 ),
+	'no title'            => array( 'type' => 'page', 'title' => ' ', 'content' => '' ),
+	'too much text'       => array( 'type' => 'page', 'title' => 'A', 'content' => str_repeat( 'a', 100001 ) ),
+) as $what => $item ) {
+	check( "a page with $what is refused", isset( agent( 'blueprint_update', array( 'content' => array( $item ) ) )['error'] ) );
+}
+check( 'and changes nothing', ! isset( agent( 'blueprint_get' )['blueprint']['content'] ) );
+
 echo "== A run that fails\n";
 $broken = preg_replace( "~('sqlite' *=> *')[^']+~", "\\1$local/missing.zip", $config );
 file_put_contents( "$site/lean-setup/config.php", $broken );
@@ -184,12 +237,30 @@ agent( 'blueprint_update', array( 'add_plugins' => $repositories ) );
 foreach ( $repositories as $name ) {
 	owner( 'approve', array( 'name' => $name, 'on' => true ) );
 }
+$pages = agent(
+	'blueprint_update',
+	array(
+		'content' => array(
+			array( 'type' => 'page', 'title' => 'About "the" C:\\studio', 'content' => '<!-- wp:paragraph {"align":"center"} --><p class="has-text-align-center">Pots &amp; cups</p><!-- /wp:paragraph --><script>alert(1)</script><p onclick="alert(2)">Hi</p>' ),
+			array( 'type' => 'post', 'title' => 'First firing', 'content' => '<p>Glaze</p>' ),
+			array( 'type' => 'post', 'title' => 'Not yet', 'content' => '<p>Kiln</p>', 'status' => 'draft' ),
+		),
+	)
+);
+check( 'the first pages are in the blueprint', 'First firing' === ( $pages['blueprint']['content'][0]['source'][1]['post_title'] ?? '' ), $pages );
 $run = agent( 'blueprint_run' );
 $end = isset( $run['error'] ) ? $run : finished();
 check( 'the agent installs the site', 'done' === ( $end['phase'] ?? '' ), $end );
 check( 'each repository has its own folder', is_dir( "$site/wp-content/plugins/classic-editor" ) && is_dir( "$site/wp-content/plugins/classic-widgets" ) );
 check( 'the front page shows', 200 === request( $url )[0] );
 check( 'the browser can find out which addresses work', 204 === request( "{$url}lean-setup-check" )[0] );
+
+check( 'a claim link still opens setup, not the site', str_contains( request( "$url?setup-claim" )[2], 'already used' ) );
+$posts = json_decode( (string) shell_exec( escapeshellarg( PHP_BINARY ) . ' -r ' . escapeshellarg( 'require $argv[1]; echo json_encode( array_map( fn( $p ) => array( $p->post_type, $p->post_title, $p->post_status, $p->post_content ), get_posts( array( "post_type" => array( "page", "post" ), "post_status" => array( "publish", "draft" ), "numberposts" => -1, "orderby" => "ID", "order" => "ASC" ) ) ) );' ) . ' ' . escapeshellarg( "$site/wp-load.php" ) ), true ) ?? array();
+$about = array_values( array_filter( $posts, fn( $post ) => str_starts_with( $post[1], 'About' ) ) )[0] ?? array();
+check( 'the site has the first pages and posts', array( 'page', 'About "the" C:\\studio', 'publish' ) === array_slice( $about, 0, 3 ) && in_array( array( 'post', 'First firing', 'publish', '<p>Glaze</p>' ), $posts, true ) && in_array( array( 'post', 'Not yet', 'draft', '<p>Kiln</p>' ), $posts, true ), $posts );
+check( 'blocks survive and scripts do not', str_contains( $about[3] ?? '', '<!-- wp:paragraph {"align":"center"} --><p class="has-text-align-center">Pots &amp; cups</p>' ) && ! preg_match( '/script|onclick/', $about[3] ?? '' ), $about );
+check( 'the samples of WordPress are gone', ! array_intersect( array( 'Hello world!', 'Sample Page' ), array_column( $posts, 1 ) ), $posts );
 
 $claim = owner( 'claim', array( 'email' => 'owner@example.com', 'username' => 'owner', 'password' => 'a long test password', 'well_known' => true ) );
 check( 'the owner claims the site', 200 === $claim[0], $claim );
@@ -209,6 +280,47 @@ $post = ability( 'core-experimental/content-create', array( 'type' => 'post', 't
 check( 'the agent publishes a post', true === ( $post['success'] ?? null ), $post );
 $settings = ability( 'core-experimental/settings-update', array( 'description' => 'Set by an agent' ) );
 check( 'the agent changes a setting', true === ( $settings['success'] ?? null ), $settings );
+echo "== A sign-in at another service\n";
+$site = "$work/other";
+$url  = "http://127.0.0.1:" . ( $ports[1] + 1 ) . '/';
+mkdir( $site );
+$zip->open( "$release/lean-installer.zip" ) === true && $zip->extractTo( $site );
+file_put_contents( "$site/lean-setup/config.php", $config );
+serve( $site, $ports[1] + 1, "$work/site.log" );
+$new = start_as_agent( $url );
+$mcp = $new[1]['tools'] ?? '';
+owner( 'take', array( 'key' => explode( '#', $new[1]['claim'] ?? '#' )[1] ), 'other' );
+agent( 'blueprint_run' );
+$end = finished();
+check( 'the agent installs a second site', 'done' === ( $end['phase'] ?? '' ), $end );
+$ways = owner( 'state', array(), 'other' )[1]['claim'] ?? null;
+check( 'without a sign-in plugin the owner uses a password', array( 'password' => true, 'links' => array() ) === $ways, $ways );
+// Stands in for a sign-in plugin that is back from its service.
+file_put_contents(
+	"$site/wp-content/mu-plugins/service.php",
+	<<<'PHP'
+	<?php
+	add_filter( 'lean_setup_claim', fn() => array( 'password' => false, 'links' => array( array( 'label' => 'Continue with Service', 'url' => home_url( '/service?back' ) ) ) ) );
+	add_action( 'init', function () {
+		if ( isset( $_GET['back'] ) ) {
+			$user = apply_filters( 'lean_setup_owner', null, 'Ana Pop' );
+			wp_send_json( $user instanceof WP_User ? array( $user->user_login, $user->user_email, $user->roles ) : $user );
+		}
+	} );
+	PHP
+);
+check( 'a sign-in plugin offers its service instead', 'Continue with Service' === ( owner( 'state', array(), 'other' )[1]['claim']['links'][0]['label'] ?? '' ) );
+check( 'setup asks for an email address first', 'null' === request( "{$url}service?back", null, array(), "$work/other.cookies" )[2] && 400 === owner( 'email', array( 'email' => 'no' ), 'other' )[0] );
+owner( 'email', array( 'email' => 'ana@example.com' ), 'other' );
+check( 'another browser does not become the owner', 'null' === request( "{$url}service?back", null, array(), "$work/stranger.cookies" )[2] );
+$back = request( "{$url}service?back", null, array(), "$work/other.cookies" );
+check( 'the person becomes the owner without a password', array( 'Ana Pop', 'ana@example.com', array( 'administrator' ) ) === $back[1], $back );
+check( 'coming back again makes no second owner', $back[1] === request( "{$url}service?back", null, array(), "$work/other.cookies" )[1] );
+check( 'the setup screen knows it', true === ( owner( 'state', array(), 'other' )[1]['signed_in'] ?? null ) );
+$claim = owner( 'claim', array(), 'other' );
+check( 'setup finishes and removes itself', 200 === $claim[0] && ! file_exists( "$site/lean-setup" ), $claim );
+$users = shell_exec( escapeshellarg( PHP_BINARY ) . ' -r ' . escapeshellarg( 'require $argv[1]; echo implode( ",", wp_list_pluck( get_users(), "user_login" ) );' ) . ' ' . escapeshellarg( "$site/wp-load.php" ) );
+check( 'the owner is the only user', 'Ana Pop' === $users, $users );
 check( 'no PHP warnings', ! preg_match( '/PHP (Warning|Fatal|Notice|Deprecated).*/', file_get_contents( "$work/site.log" ), $match ), $match ?? null );
 
 exit( $failed ? 1 : 0 );

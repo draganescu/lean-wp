@@ -36,7 +36,7 @@ function respond( int $status, ?array $data = null ): void {
 /** Whether WordPress should hand this request to setup, once WordPress is in place but has no owner. */
 function wants_request(): bool {
 	return request_path() === base_path()
-		&& ( isset( $_GET['setup-mcp'] ) || isset( $_GET['setup-api'] ) || isset( $_GET['setup-key'] ) || isset( $_COOKIE[ Screen::COOKIE ] ) );
+		&& ( isset( $_GET['setup-mcp'] ) || isset( $_GET['setup-api'] ) || isset( $_GET['setup-key'] ) || isset( $_GET['setup-claim'] ) || isset( $_COOKIE[ Screen::COOKIE ] ) );
 }
 
 function request_path(): string {
@@ -68,6 +68,13 @@ function same_origin( string $one, string $other ): bool {
 	return '' !== $one && $parts( $one ) == $parts( $other );
 }
 
+/** @return array{State, Tools, Screen} */
+function program( string $root ): array {
+	$state = new State( __DIR__ );
+	$tools = new Tools( $state, new Plan( new Release( $state ) ), $root );
+	return array( $state, $tools, new Screen( $state, $tools ) );
+}
+
 function serve( string $root ): void {
 	header( 'X-Robots-Tag: noindex' );
 	header( 'Referrer-Policy: no-referrer' );
@@ -76,14 +83,13 @@ function serve( string $root ): void {
 		respond( 404, array( 'error' => 'This site is not set up yet.' ) );
 	}
 
-	$state = new State( __DIR__ );
-	$tools = new Tools( $state, new Plan( new Release( $state ) ), $root );
-
+	list( $state, $tools, $screen ) = program( $root );
 	if ( isset( $_GET['setup-mcp'] ) ) {
 		( new Mcp( $state, $tools ) )->serve( (string) $_GET['setup-mcp'] );
 	}
-
-	$screen = new Screen( $state, $tools );
+	if ( isset( $_GET['setup-new'] ) ) {
+		$screen->start_for_agent();
+	}
 	isset( $_GET['setup-api'] ) ? $screen->api( (string) $_GET['setup-api'] ) : $screen->page();
 	exit;
 }

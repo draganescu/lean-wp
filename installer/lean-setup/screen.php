@@ -1,6 +1,6 @@
 <?php
 /**
- * The page behind Screen::page(). It has $view, $nonce and, after setup started, an owner.
+ * The page behind Screen::page(). It has $view, $nonce, $has_link and, after setup started, an owner.
  */
 
 namespace Lean\Setup;
@@ -63,11 +63,12 @@ progress::-webkit-progress-value { background: var(--brand); }
 progress::-moz-progress-bar { background: var(--brand); }
 ol { margin: 0; padding-left: 28px; }
 ul { list-style: none; margin: 0; padding: 0; }
-#plugins, #needed, #needed-list { margin-top: 10px; }
+#plugins, #needed, #needed-list, #content-list { margin-top: 10px; }
 .unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 [tabindex="-1"]:focus { outline: 0; }
 li + li { margin-top: 8px; }
 pre { margin: 12px 0 0; padding: 16px; background: #f6f6f6; border-radius: 4px; overflow: auto; font: 12px/19px Menlo, Consolas, monaco, monospace; }
+pre.text { white-space: pre-wrap; overflow-wrap: anywhere; }
 summary { cursor: pointer; font-weight: 600; }
 .actions { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
 .two { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
@@ -79,9 +80,22 @@ summary { cursor: pointer; font-weight: 600; }
 <main id="main">
 <?php if ( 'locked' === $view ) : ?>
 	<div>
-		<h1>This site isn’t set up yet</h1>
-		<p class="lead">Its setup belongs to another browser. If that is you, open the setup link you saved, or the link from your host.</p>
+<?php if ( $has_link ) : ?>
+		<h1>This link was already used</h1>
+		<p class="lead">It works once. If you used it, go back to that browser. If you did not, somebody else took this site: do not use it. If the server is yours, empty the folder of the site and start again.</p>
+<?php else : ?>
+		<h1>This site isn’t ready yet</h1>
+		<p class="lead">Somebody already started its setup. If that is you, open the link from your agent or your host, or the setup link you saved.</p>
+<?php endif; ?>
 	</div>
+<?php elseif ( 'claim' === $view ) : ?>
+	<div>
+		<h1>Your agent started this site for you</h1>
+		<p class="lead">Continue to see what is on it and to become its owner. The link works once, and from then on only this browser can finish the setup.</p>
+	</div>
+	<div id="error" class="notice bad" role="alert" hidden></div>
+	<div><button class="primary" id="take">Continue</button></div>
+	<p class="soft">Whoever has this link can take the site, also your agent. If you see that it was already used, and not by you, do not use the site.</p>
 <?php elseif ( 'start' === $view ) : ?>
 	<div>
 		<h1>Set up a new WordPress site</h1>
@@ -89,6 +103,10 @@ summary { cursor: pointer; font-weight: 600; }
 	</div>
 	<div id="error" class="notice bad" role="alert" hidden></div>
 	<div><button class="primary" id="start">Start setup</button></div>
+	<details>
+		<summary>Let an AI agent start it</summary>
+		<pre class="text"><?php echo htmlspecialchars( $this->instructions(), ENT_QUOTES ); ?></pre>
+	</details>
 <?php else : ?>
 	<div id="error" class="notice bad" role="alert" hidden></div>
 	<p id="news" class="unseen" role="status"></p>
@@ -137,6 +155,10 @@ summary { cursor: pointer; font-weight: 600; }
 				<ul id="plugins" aria-labelledby="plugins-label"></ul>
 				<details id="needed"><summary></summary><ul id="needed-list"></ul></details>
 			</div>
+			<div id="content" hidden>
+				<span class="label" id="content-label" tabindex="-1">First pages and posts</span>
+				<ul id="content-list" aria-labelledby="content-label"></ul>
+			</div>
 			<div class="stack">
 				<form id="search" class="field">
 					<label for="query">Add something</label>
@@ -170,10 +192,14 @@ summary { cursor: pointer; font-weight: 600; }
 	</section>
 
 	<section id="done" hidden>
-		<div><h1 tabindex="-1">Who owns this site?</h1><p class="lead">WordPress is installed. Create the owner’s account to finish. After that, the setup address and the setup link stop working.</p></div>
+		<div><h1 tabindex="-1">Who owns this site?</h1><p class="lead">WordPress is installed. Sign in as its owner to finish. After that, the setup address and the setup link stop working.</p></div>
 		<form id="claim" class="card">
 			<div class="stack">
-				<div class="field"><label for="email">Email address</label><input id="email" type="email" autocomplete="email" required></div>
+				<div class="field"><label for="email">Email address</label><input id="email" type="email" autocomplete="email" required><span class="soft">The site sends its notices there.</span></div>
+				<div id="claim-links" class="stack" hidden></div>
+				<p id="claim-or" class="soft" hidden>Or choose a username and password for this site:</p>
+			</div>
+			<div class="stack" id="claim-password">
 				<div class="field"><label for="username">Username</label><input id="username" autocomplete="username" required></div>
 				<div class="field"><label for="password">Password</label><input id="password" type="password" autocomplete="new-password" minlength="12" required aria-describedby="password-help"><span class="soft" id="password-help">At least 12 characters. No email is sent, so keep it safe.</span></div>
 				<div><button class="primary">Become the owner</button></div>
@@ -241,6 +267,19 @@ summary { cursor: pointer; font-weight: 600; }
 		};
 		return;
 	}
+	if ( $( 'take' ) ) {
+		$( 'take' ).onclick = async () => {
+			$( 'take' ).disabled = true;
+			try {
+				await call( 'take', { key: location.hash.slice( 1 ) } );
+			} catch ( error ) {
+				$( 'take' ).disabled = false;
+				return fail( error.message );
+			}
+			location.replace( here );
+		};
+		return;
+	}
 	if ( ! $( 'planning' ) ) {
 		return;
 	}
@@ -269,6 +308,49 @@ summary { cursor: pointer; font-weight: 600; }
 	};
 	const change = ( data, news, leave ) => act( 'update', data, news, leave );
 
+	// How to become the owner depends on the sign-in of the site.
+	let ways = '';
+	const signIn = () => {
+		if ( state.signed_in ) {
+			$( 'claim' ).hidden = true;
+			finish( {} );
+			return;
+		}
+		if ( ways === JSON.stringify( state.claim ) ) {
+			return;
+		}
+		ways = JSON.stringify( state.claim );
+		const problem = new URLSearchParams( location.search ).has( 'setup-problem' );
+		const { links } = state.claim;
+		// Without a password there would be no way on if the other service does not work.
+		const password = state.claim.password || ! links.length || problem;
+		if ( problem ) {
+			fail( 'The sign-in did not finish. Try again, or use a password.' );
+		}
+		$( 'claim-links' ).hidden = ! links.length;
+		$( 'claim-links' ).replaceChildren( ...links.map( ( link ) => make( 'div', {}, make( 'button', {
+			type: 'button',
+			className: 'primary',
+			textContent: link.label,
+			onclick: async () => {
+				if ( ! $( 'email' ).reportValidity() ) {
+					return;
+				}
+				try {
+					await call( 'email', { email: $( 'email' ).value } );
+					location.assign( link.url );
+				} catch ( error ) {
+					fail( error.message );
+				}
+			},
+		} ) ) ) );
+		$( 'claim-or' ).hidden = ! links.length || ! password;
+		$( 'claim-password' ).hidden = ! password;
+		for ( const input of $( 'claim-password' ).querySelectorAll( 'input, button' ) ) {
+			input.disabled = ! password;
+		}
+	};
+
 	const show = ( next ) => {
 		const moved = state && state.phase !== next.phase;
 		state = next;
@@ -285,6 +367,9 @@ summary { cursor: pointer; font-weight: 600; }
 		}
 		if ( 'planning' === state.phase ) {
 			plan();
+		}
+		if ( 'done' === state.phase ) {
+			signIn();
 		}
 	};
 
@@ -355,6 +440,14 @@ summary { cursor: pointer; font-weight: 600; }
 		if ( ! state.plugins.length ) {
 			$( 'plugins' ).append( make( 'li', { className: 'soft', textContent: 'None yet.' } ) );
 		}
+
+		$( 'content' ).hidden = ! state.choices.content.length;
+		$( 'content-list' ).replaceChildren( ...state.choices.content.map( ( item, index ) => {
+			const about = { page: 'Page', post: 'Post' }[ item.type ] + ( 'draft' === item.status ? ', draft' : '' );
+			const remove = make( 'button', { className: 'plain', textContent: 'Remove', onclick: () => change( { content: state.choices.content.filter( ( other, place ) => place !== index ) }, `Removed ${ item.title }`, true ) } );
+			remove.setAttribute( 'aria-label', `Remove ${ item.title }` );
+			return make( 'li', { className: 'row' }, make( 'div', {}, make( 'strong', { textContent: item.title } ), make( 'span', { className: 'soft', textContent: about } ) ), remove );
+		} ) );
 
 		$( 'approvals' ).replaceChildren( ...state.waiting_for_owner.map( ( name ) =>
 			make( 'div', { className: 'notice warn row' },
@@ -439,13 +532,15 @@ summary { cursor: pointer; font-weight: 600; }
 		}
 	};
 
-	$( 'claim' ).onsubmit = async ( event ) => {
-		event.preventDefault();
-		const button = event.submitter;
-		button.disabled = true;
+	let finishing = false;
+	const finish = async ( person ) => {
+		if ( finishing ) {
+			return;
+		}
+		finishing = true;
 		busy = true;
 		try {
-			const site = await call( 'claim', { email: $( 'email' ).value, username: $( 'username' ).value, password: $( 'password' ).value, addresses: await addresses(), well_known: await wellKnown() } );
+			const site = await call( 'claim', { ...person, addresses: await addresses(), well_known: await wellKnown() } );
 			clearInterval( timer );
 			fail( '' );
 			$( 'done' ).hidden = true;
@@ -481,7 +576,13 @@ summary { cursor: pointer; font-weight: 600; }
 			fail( error.message );
 			busy = false;
 		}
-		button.disabled = false;
+		finishing = false;
+	};
+	$( 'claim' ).onsubmit = async ( event ) => {
+		event.preventDefault();
+		event.submitter.disabled = true;
+		await finish( { email: $( 'email' ).value, username: $( 'username' ).value, password: $( 'password' ).value } );
+		event.submitter.disabled = false;
 	};
 
 	const refresh = async () => {
