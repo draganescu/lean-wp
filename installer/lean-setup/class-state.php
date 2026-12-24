@@ -1,0 +1,69 @@
+<?php
+
+namespace Lean\Setup;
+
+/**
+ * What setup remembers between requests.
+ *
+ * It holds the two keys, so it lives in a PHP file that prints nothing when a browser asks for it.
+ */
+class State {
+	const GUARD = "<?php exit; ?>\n";
+
+	private string $file;
+
+	public function __construct( private string $dir ) {
+		$this->file = $dir . '/state.php';
+	}
+
+	public function get(): array {
+		$json = is_file( $this->file ) ? substr( (string) file_get_contents( $this->file ), strlen( self::GUARD ) ) : '';
+		return ( json_decode( $json, true ) ?: array() ) + array(
+			'phase'        => 'planning', // Then running, then done. A failed run goes back to planning.
+			'owner_key'    => '',
+			'agent_key'    => '',
+			'site_url'     => '',
+			'proxy'        => '', // Whether a proxy ends HTTPS, see Screen::start().
+			'php'          => '', // The command-line PHP.
+			'agent_seen'   => 0,
+			'agent_name'   => '',
+			'choices'      => array(
+				'title'    => '',
+				'tagline'  => '',
+				'language' => '',
+				'theme'    => '',
+				'options'  => array(),
+				'plugins'  => config()['preselected'],
+			),
+			'approved'     => array(),
+			'agent_access' => false,
+			'manifest'     => null,
+			'run'          => array( 'percent' => 0, 'step' => '', 'started' => 0, 'log' => array(), 'error' => '' ),
+		);
+	}
+
+	/**
+	 * Changes the state while no other request can.
+	 *
+	 * @param callable $change Receives the state and returns the new one.
+	 */
+	public function update( callable $change ): array {
+		$lock = fopen( $this->dir . '/state.lock', 'c' );
+		if ( ! $lock || ! flock( $lock, LOCK_EX ) ) {
+			throw new Setup_Error( 'The setup folder is not writable.' );
+		}
+		try {
+			$state = $change( $this->get() );
+			$new   = $this->dir . '/state-' . bin2hex( random_bytes( 8 ) ) . '.php';
+			if ( false === file_put_contents( $new, self::GUARD . json_encode( $state, JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE ) ) ) {
+				throw new Setup_Error( 'The setup folder is not writable.' );
+			}
+			chmod( $new, 0600 );
+			rename( $new, $this->file );
+			return $state;
+		} finally {
+			flock( $lock, LOCK_UN );
+			fclose( $lock );
+		}
+	}
+}

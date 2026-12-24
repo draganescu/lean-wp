@@ -73,6 +73,24 @@ Scripts and styles of WordPress, such as jQuery, need `lean-scripts`. Without it
 - If WordPress crashes, it emails a link to `wp-login.php`. That link works only with `lean-local-sign-in`.
 - Lean core does not offer core updates, because the ones from WordPress.org would bring full WordPress back. Updates from this repository are not built yet, so do not run a real site on this.
 
+## The installer
+
+`installer/` sets up a new site from a release of this repository. The person opens the site in a browser, and their AI agent plans it with them.
+
+1. Put the contents of `lean-installer.zip` in an empty web folder and open its address. The browser that presses Start owns the setup.
+2. The screen shows an MCP address. Any agent that speaks MCP can use it without signing in, because the address holds a key. The person can also plan the site on the screen, without an agent.
+3. The plan is a [blueprint](https://github.com/WordPress/php-toolkit): the title, options, a theme and plugins. It never holds code to run. Plugins come from the release, wordpress.org or GitHub.
+4. The person or the agent starts the run. It installs lean core, then the blueprint runner of php-toolkit does the rest in a separate folder. The site moves into place only if everything worked.
+5. The person creates the owner's account. Both keys stop working and the installer deletes itself.
+
+Only the person can approve code from GitHub, switch on agent access to the finished site, or become the owner.
+
+The server needs PHP 8.1 or later with SQLite, a command-line PHP that the web server may start, and a folder that PHP can write to. A host that prepares sites can set `setup_key` in `lean-setup/config.php`, so that no one else can press Start first.
+
+`installer/lean-github-plugins` is an ordinary plugin that the installer starts with. It adds plugins from GitHub, either a repository that is one plugin or one plugin out of a release that holds many, such as the releases of this repository. Parts of lean core always come from the release with the same version as the core. It also offers updates for plugins and themes with `Update URI: https://github.com/owner/repo`.
+
+`bin/package-installer.sh build/release` adds both zips to a release. `php tests/installer.php build/release` then installs a site from it, with the test in the place of the person and the agent.
+
 ## Make a release
 
 Run the **Release** action. It downloads the latest WordPress, checks it against the checksums of WordPress.org, cuts it, runs all checks and publishes the result. If there is already a release for that version, it is replaced once the new one is complete.
@@ -86,6 +104,7 @@ php bin/fetch.php latest build/wordpress
 php bin/cut.php build/wordpress build/cut
 php bin/verify.php build/wordpress build/cut
 php bin/pack.php build/cut build/release
+bin/package-installer.sh build/release
 tests/run.sh build/release
 ```
 

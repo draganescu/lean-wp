@@ -1,0 +1,154 @@
+<?php
+/**
+ * Installs a site the way a person and an agent do: the person over the setup screen's API, the agent over MCP.
+ * Usage: php tests/installer.php <release-dir>
+ *
+ * The folder holds the assets of one release. A file in it with the same name as another download of
+ * the installer, such as wp-cli.phar, replaces that download, so that the check can run offline.
+ */
+
+$release = realpath( $argv[1] ?? '' ) ?: exit( "Usage: php tests/installer.php <release-dir>\n" );
+$work    = sys_get_temp_dir() . '/lean-installer-' . bin2hex( random_bytes( 6 ) );
+$ports   = array( (int) ( getenv( 'PORT' ) ?: 8098 ), (int) ( getenv( 'PORT' ) ?: 8098 ) + 1 );
+$site    = "$work/site";
+$url     = "http://127.0.0.1:$ports[0]/";
+$failed  = 0;
+$servers = array();
+
+register_shutdown_function(
+	function () use ( &$servers, $work ) {
+		array_map( 'proc_terminate', $servers );
+		exec( 'rm -rf ' . escapeshellarg( $work ) );
+	}
+);
+
+function check( string $what, bool $passed, mixed $seen = null ): void {
+	global $failed;
+	echo $passed ? '  ok    ' : '  FAIL  ', $what, "\n";
+	if ( ! $passed ) {
+		++$failed;
+		echo '        ', substr( json_encode( $seen, JSON_UNESCAPED_SLASHES ), 0, 1500 ), "\n";
+	}
+}
+
+function serve( string $dir, int $port, string $log ): void {
+	global $servers;
+	$servers[] = proc_open( array( PHP_BINARY, '-S', "127.0.0.1:$port", '-t', $dir ), array( 1 => array( 'file', $log, 'a' ), 2 => array( 'file', $log, 'a' ) ), $pipes, null, array( 'PHP_CLI_SERVER_WORKERS' => '4', 'WP_ENVIRONMENT_TYPE' => 'local' ) + getenv() );
+	for ( $i = 0; $i < 50 && ! @fsockopen( '127.0.0.1', $port ); $i++ ) {
+		usleep( 100000 );
+	}
+}
+
+/** @return array{0: int, 1: mixed, 2: string} The status, the decoded body and the raw body. */
+function request( string $url, ?array $body = null, array $headers = array(), string $cookies = '' ): array {
+	$curl = curl_init( $url );
+	curl_setopt_array( $curl, array( CURLOPT_RETURNTRANSFER => true, CURLOPT_PROXY => '', CURLOPT_TIMEOUT => 60, CURLOPT_HTTPHEADER => array_merge( array( 'Content-Type: application/json' ), $headers ) ) );
+	if ( null !== $body ) {
+		curl_setopt( $curl, CURLOPT_POSTFIELDS, json_encode( $body ?: new stdClass() ) );
+	}
+	if ( $cookies ) {
+		curl_setopt_array( $curl, array( CURLOPT_COOKIEFILE => $cookies, CURLOPT_COOKIEJAR => $cookies ) );
+	}
+	$raw = (string) curl_exec( $curl );
+	return array( curl_getinfo( $curl, CURLINFO_RESPONSE_CODE ), json_decode( $raw, true ), $raw );
+}
+
+function owner( string $action, array $data = array(), string $browser = 'owner' ): array {
+	global $url, $work;
+	return request( "$url?setup-api=$action", $data, array( 'X-Lean-Setup: 1' ), "$work/$browser.cookies" );
+}
+
+function agent( string $tool, array $arguments = array() ): array {
+	global $mcp;
+	$answer = request( $mcp, array( 'jsonrpc' => '2.0', 'id' => 1, 'method' => 'tools/call', 'params' => array( 'name' => $tool, 'arguments' => $arguments ?: new stdClass() ) ) );
+	return $answer[1]['result']['structuredContent'] ?? array( 'error' => $answer[2] );
+}
+
+function finished(): array {
+	for ( $i = 0; $i < 180; $i++ ) {
+		$status = agent( 'setup_status' );
+		if ( 'running' !== ( $status['phase'] ?? '' ) ) {
+			break;
+		}
+		sleep( 1 );
+	}
+	return $status;
+}
+
+mkdir( $site, 0755, true );
+$zip = new ZipArchive();
+$zip->open( "$release/lean-installer.zip" ) === true && $zip->extractTo( $site ) || exit( "There is no lean-installer.zip in $release.\n" );
+
+$local  = "http://127.0.0.1:$ports[1]";
+$config = preg_replace_callback(
+	"~'(https://[^']+)'~",
+	fn( $match ) => is_file( "$release/" . basename( $match[1] ) ) ? "'$local/" . basename( $match[1] ) . "'" : $match[0],
+	str_replace( 'https://github.com/draganescu/lean-wp/releases/latest/download', $local, file_get_contents( "$site/lean-setup/config.php" ) )
+);
+file_put_contents( "$site/lean-setup/config.php", $config );
+serve( $site, $ports[0], "$work/site.log" );
+serve( $release, $ports[1], "$work/release.log" );
+
+echo "== Before the installation\n";
+$started = owner( 'start', array( 'url' => $url, 'address' => $url, 'site_url' => $url ) );
+check( 'the first browser starts the setup', 200 === $started[0], $started );
+check( 'another browser cannot join', 403 === owner( 'state', array(), 'stranger' )[0] );
+$mcp = owner( 'state' )[1]['mcp_url'];
+
+$list = array( 'jsonrpc' => '2.0', 'id' => 1, 'method' => 'tools/list' );
+check( 'an agent sees the tools', 5 === count( request( $mcp, $list )[1]['result']['tools'] ?? array() ) );
+check( 'a wrong key does not work', 404 === request( "$url?setup-mcp=wrong", $list )[0] );
+check( 'another web page cannot call it', 403 === request( $mcp, $list, array( 'Origin: https://example.com' ) )[0] );
+
+$modern = $list + array( 'params' => array( '_meta' => array( 'io.modelcontextprotocol/protocolVersion' => '2026-07-28', 'io.modelcontextprotocol/clientCapabilities' => new stdClass() ) ) );
+check( 'MCP 2026-07-28 works', 'complete' === ( request( $mcp, $modern, array( 'MCP-Protocol-Version: 2026-07-28', 'Mcp-Method: tools/list' ) )[1]['result']['resultType'] ?? '' ) );
+
+check( 'an agent cannot set the site address', isset( agent( 'blueprint_update', array( 'options' => array( 'siteurl' => 'http://example.com' ) ) )['error'] ) );
+check( 'an agent cannot switch on agent access', isset( agent( 'blueprint_update', array( 'add_plugins' => array( 'wordpress.org:mcp-adapter' ) ) )['error'] ) );
+$repository = 'https://github.com/example/plugin';
+agent( 'blueprint_update', array( 'add_plugins' => array( $repository ) ) );
+check( 'code from GitHub waits for the owner', isset( agent( 'blueprint_run' )['error'] ) );
+owner( 'approve', array( 'name' => $repository, 'on' => true ) );
+check( 'the owner approves it', array() === agent( 'blueprint_get' )['waiting_for_owner'] );
+owner( 'update', array( 'remove_plugins' => array( $repository ) ) );
+$back = agent( 'blueprint_update', array( 'add_plugins' => array( $repository ) ) );
+check( 'code that was taken out needs a new approval', array( $repository ) === $back['waiting_for_owner'], $back );
+agent( 'blueprint_update', array( 'remove_plugins' => array( $repository ) ) );
+
+echo "== A run that fails\n";
+$broken = preg_replace( "~('sqlite' *=> *')[^']+~", "\\1$local/missing.zip", $config );
+file_put_contents( "$site/lean-setup/config.php", $broken );
+$run = agent( 'blueprint_run' );
+$end = isset( $run['error'] ) ? $run : finished();
+check( 'a missing download is reported', isset( $end['last_run']['error'] ), $end );
+check( 'nothing is left behind', array( 'index.php', 'lean-setup' ) === array_values( array_diff( scandir( $site ), array( '.', '..' ) ) ) );
+file_put_contents( "$site/lean-setup/config.php", $config );
+
+echo "== A run that is killed\n";
+agent( 'blueprint_run' );
+for ( $i = 0; $i < 100 && ! glob( "$site/lean-setup/build-*" ); $i++ ) {
+	usleep( 50000 );
+}
+exec( 'pkill -KILL -f ' . escapeshellarg( "$site/lean-setup/run.php" ) );
+check( 'setup notices it', 'The run stopped without finishing.' === ( finished()['last_run']['error'] ?? '' ) );
+
+echo "== The installation\n";
+$plan = agent( 'blueprint_update', array( 'title' => 'Ceramics & "Co"', 'theme' => 'twentytwentyfive', 'add_plugins' => array( 'lean-classic-admin' ) ) );
+check( 'the plan is a blueprint', 2 === ( $plan['blueprint']['version'] ?? 0 ), $plan );
+owner( 'agent-access', array( 'on' => true ) );
+$run = agent( 'blueprint_run' );
+$end = isset( $run['error'] ) ? $run : finished();
+check( 'the agent installs the site', 'done' === ( $end['phase'] ?? '' ), $end );
+check( 'the front page shows', 200 === request( $url )[0] );
+check( 'the browser can find out which addresses work', 204 === request( "{$url}lean-setup-check" )[0] );
+
+$claim = owner( 'claim', array( 'email' => 'owner@example.com', 'username' => 'owner', 'password' => 'a long test password' ) );
+check( 'the owner claims the site', 200 === $claim[0] && '' !== ( $claim[1]['agent']['password'] ?? '' ), $claim );
+check( 'setup has removed itself', ! file_exists( "$site/lean-setup" ) );
+check( 'the setup address is dead', null === request( $mcp, $list )[1] );
+$auth = array( 'Authorization: Basic ' . base64_encode( 'owner:' . ( $claim[1]['agent']['password'] ?? '' ) ), 'Accept: application/json, text/event-stream' );
+$hello = request( $claim[1]['agent']['url'] ?? $url, array( 'jsonrpc' => '2.0', 'id' => 1, 'method' => 'initialize', 'params' => array( 'protocolVersion' => '2025-06-18', 'capabilities' => new stdClass(), 'clientInfo' => array( 'name' => 'check', 'version' => '1' ) ) ), $auth );
+check( 'an agent connects to the finished site', isset( $hello[1]['result']['serverInfo'] ), $hello );
+check( 'no PHP warnings', ! preg_match( '/PHP (Warning|Fatal|Notice|Deprecated).*/', file_get_contents( "$work/site.log" ), $match ), $match ?? null );
+
+exit( $failed ? 1 : 0 );
