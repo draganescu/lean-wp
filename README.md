@@ -82,6 +82,8 @@ Setup offers two choices, and you can take both:
 | Both | Either | OAuth |
 | None | A password | An application password |
 
+The owner of a new site can claim it with one trip to WordPress.com. Without Local sign-in, such a site takes no passwords from the start.
+
 With only WordPress.com, the site stops taking passwords when the first administrator has connected an account. Until then the password works, so that the owner is not locked out. From then on the sign-in page has no password form, and WordPress refuses passwords everywhere, also in XML-RPC. Application passwords still work, because they are long and random. "Lost your password?" becomes a link by email that connects a WordPress.com account, for new users and for people who lost theirs.
 
 If WordPress.com cannot be reached, let passwords in again on the server: run `wp option update lean_password_sign_in 1`, or rename the folder `wp-content/plugins/lean-wpcom-sign-in`.

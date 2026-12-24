@@ -39,7 +39,7 @@ function serve( string $dir, int $port, string $log ): void {
 	}
 }
 
-/** @return array{0: int, 1: mixed, 2: string, 3: string} The status, the decoded body, the raw body and the MCP session. */
+/** @return array{0: int, 1: mixed, 2: string, 3: string, 4: string} The status, the decoded body, the raw body, the MCP session and where it redirects. */
 function request( string $url, ?array $body = null, array $headers = array(), string $cookies = '' ): array {
 	$curl = curl_init( $url );
 	curl_setopt_array( $curl, array( CURLOPT_RETURNTRANSFER => true, CURLOPT_PROXY => '', CURLOPT_TIMEOUT => 60, CURLOPT_HTTPHEADER => array_merge( array( 'Content-Type: application/json' ), $headers ) ) );
@@ -59,7 +59,7 @@ function request( string $url, ?array $body = null, array $headers = array(), st
 		}
 	);
 	$raw = (string) curl_exec( $curl );
-	return array( curl_getinfo( $curl, CURLINFO_RESPONSE_CODE ), json_decode( $raw, true ), $raw, $session );
+	return array( curl_getinfo( $curl, CURLINFO_RESPONSE_CODE ), json_decode( $raw, true ), $raw, $session, (string) curl_getinfo( $curl, CURLINFO_REDIRECT_URL ) );
 }
 
 /** Sends the request that starts a setup for an agent. */
@@ -321,6 +321,45 @@ $claim = owner( 'claim', array(), 'other' );
 check( 'setup finishes and removes itself', 200 === $claim[0] && ! file_exists( "$site/lean-setup" ), $claim );
 $users = shell_exec( escapeshellarg( PHP_BINARY ) . ' -r ' . escapeshellarg( 'require $argv[1]; echo implode( ",", wp_list_pluck( get_users(), "user_login" ) );' ) . ' ' . escapeshellarg( "$site/wp-load.php" ) );
 check( 'the owner is the only user', 'Ana Pop' === $users, $users );
+
+echo "== A claim with WordPress.com\n";
+$site = "$work/wpcom";
+$url  = "http://127.0.0.1:" . ( $ports[1] + 2 ) . '/';
+mkdir( $site );
+$zip->open( "$release/lean-installer.zip" ) === true && $zip->extractTo( $site );
+file_put_contents( "$site/lean-setup/config.php", $config );
+serve( $site, $ports[1] + 2, "$work/site.log" );
+$new = start_as_agent( $url );
+$mcp = $new[1]['tools'] ?? '';
+owner( 'take', array( 'key' => explode( '#', $new[1]['claim'] ?? '#' )[1] ), 'wpcom' );
+owner( 'update', array( 'add_plugins' => array( 'local-sign-in', 'wordpress-com', 'agent' ) ), 'wpcom' );
+agent( 'blueprint_run' );
+$end = finished();
+check( 'the agent installs a site with both ways to sign in', 'done' === ( $end['phase'] ?? '' ), $end );
+copy( __DIR__ . '/wordpress-com.php', "$site/wp-content/mu-plugins/wordpress-com.php" );
+$ways = owner( 'state', array(), 'wpcom' )[1]['claim'] ?? array();
+check( 'the owner can use both', true === ( $ways['password'] ?? null ) && 'Continue with WordPress.com' === ( $ways['links'][0]['label'] ?? '' ), $ways );
+exec( escapeshellarg( PHP_BINARY ) . ' -r ' . escapeshellarg( 'require $argv[1]; delete_option( "lean_password_sign_in" );' ) . ' ' . escapeshellarg( "$site/wp-load.php" ) );
+$ways = owner( 'state', array(), 'wpcom' )[1]['claim'] ?? array();
+check( 'without local sign-in, only WordPress.com', false === ( $ways['password'] ?? null ) && 1 === count( $ways['links'] ), $ways );
+
+/** Goes to WordPress.com with the link of the claim page, and comes back with what it says. */
+function claim_at_wpcom( string $browser, string $says ): string {
+	global $ways, $work;
+	parse_str( (string) parse_url( request( $ways['links'][0]['url'], null, array(), "$work/$browser.cookies" )[4], PHP_URL_QUERY ), $there );
+	$answer = str_replace( 'CHALLENGE', $there['code_challenge'] ?? '', $says );
+	return request( ( $there['redirect_uri'] ?? $ways['links'][0]['url'] ) . "&$answer&state=" . ( $there['state'] ?? '' ), null, array(), "$work/$browser.cookies" )[4];
+}
+owner( 'email', array( 'email' => 'ana@example.com' ), 'wpcom' );
+check( 'another browser cannot claim', "$url?setup-problem" === claim_at_wpcom( 'stranger', 'code=701.CHALLENGE' ) );
+check( 'a person who says no goes back to setup', "$url?setup-problem" === claim_at_wpcom( 'wpcom', 'error=access_denied' ) && is_dir( "$site/lean-setup" ) );
+$back = claim_at_wpcom( 'wpcom', 'code=702.CHALLENGE' );
+check( 'the person claims it with WordPress.com', $url === $back && true === ( owner( 'state', array(), 'wpcom' )[1]['signed_in'] ?? null ), $back );
+$claim = owner( 'claim', array( 'well_known' => true ), 'wpcom' );
+check( 'setup finishes, with nothing left to connect', 200 === $claim[0] && array() === $claim[1]['next'] && ! file_exists( "$site/lean-setup" ), $claim );
+check( 'the agent signs in with OAuth', true === ( $claim[1]['agent']['oauth'] ?? null ) && 'wpcom702' === $claim[1]['agent']['username'], $claim );
+$page = request( "{$url}wp-login.php" )[2];
+check( 'the site takes no passwords', str_contains( $page, 'Continue with WordPress.com' ) && ! str_contains( $page, 'name="pwd"' ), $page );
 check( 'no PHP warnings', ! preg_match( '/PHP (Warning|Fatal|Notice|Deprecated).*/', file_get_contents( "$work/site.log" ), $match ), $match ?? null );
 
 exit( $failed ? 1 : 0 );
