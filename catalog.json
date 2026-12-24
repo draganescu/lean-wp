@@ -1,0 +1,71 @@
+{
+	"format": 1,
+	"groups": [
+		{
+			"name": "admin",
+			"title": "Admin",
+			"about": "How you manage the site. Choose one, several or none.",
+			"options": [
+				{
+					"name": "lean-classic-admin",
+					"title": "Classic Admin",
+					"about": "All the screens of WordPress: posts, pages, plugins, users and settings."
+				},
+				{
+					"name": "wordpress-for-writers",
+					"title": "WordPress for Writers",
+					"about": "One quiet screen for writing posts. It has no pages, plugins, users or settings.",
+					"repository": "https://github.com/draganescu/wordpress-for-writers",
+					"source": "https://github.com/draganescu/wordpress-for-writers/releases/latest/download/wordpress-for-writers.zip",
+					"requires": [
+						"lean-ajax-actions",
+						"lean-classic-editor",
+						"lean-local-sign-in",
+						"lean-rest-api",
+						"lean-scripts",
+						"lean-theme-support"
+					]
+				},
+				{
+					"name": "agent",
+					"title": "AI agent",
+					"about": "An agent that you connect works on the site with your rights as the owner. It can read, create, change and delete posts, pages, media, categories, tags and users, change the main settings, and install plugins from GitHub. Setup installs the MCP Adapter and the WordPress AI plugin with all abilities on. The abilities that write text or make images also need an AI provider, which you connect in Classic Admin.",
+					"requires": [
+						"lean-rest-api",
+						"lean-github-plugins",
+						"wordpress.org:mcp-adapter",
+						"wordpress.org:ai"
+					],
+					"site_options": {
+						"wpai_feature_custom-abilities_enabled": "1",
+						"wpai_feature_mcp-adapter_enabled": "1",
+						"wpai_feature_ai-workspace_enabled": "1",
+						"wpai_feature_alt-text-generation_enabled": "1",
+						"wpai_feature_block-container-label-generation_enabled": "1",
+						"wpai_feature_comment-moderation_enabled": "1",
+						"wpai_feature_content-classification_enabled": "1",
+						"wpai_feature_content-gap-suggestions_enabled": "1",
+						"wpai_feature_content-resizing_enabled": "1",
+						"wpai_feature_content-translation_enabled": "1",
+						"wpai_feature_editorial-notes_enabled": "1",
+						"wpai_feature_editorial-updates_enabled": "1",
+						"wpai_feature_excerpt-generation_enabled": "1",
+						"wpai_feature_image-generation_enabled": "1",
+						"wpai_feature_meta-description_enabled": "1",
+						"wpai_feature_revision-change-summary_enabled": "1",
+						"wpai_feature_slug-generation_enabled": "1",
+						"wpai_feature_suggest-reply_enabled": "1",
+						"wpai_feature_summarization_enabled": "1",
+						"wpai_feature_text-to-speech_enabled": "1",
+						"wpai_feature_title-generation_enabled": "1",
+						"wpai_feature_type-ahead_enabled": "1",
+						"wpai_feature_comment-moderation_field_moderate_guests": "0"
+					}
+				}
+			]
+		}
+	],
+	"start_with": [
+		"lean-github-plugins"
+	]
+}

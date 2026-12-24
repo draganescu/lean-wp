@@ -39,7 +39,7 @@ function serve( string $dir, int $port, string $log ): void {
 	}
 }
 
-/** @return array{0: int, 1: mixed, 2: string} The status, the decoded body and the raw body. */
+/** @return array{0: int, 1: mixed, 2: string, 3: string} The status, the decoded body, the raw body and the MCP session. */
 function request( string $url, ?array $body = null, array $headers = array(), string $cookies = '' ): array {
 	$curl = curl_init( $url );
 	curl_setopt_array( $curl, array( CURLOPT_RETURNTRANSFER => true, CURLOPT_PROXY => '', CURLOPT_TIMEOUT => 60, CURLOPT_HTTPHEADER => array_merge( array( 'Content-Type: application/json' ), $headers ) ) );
@@ -49,8 +49,17 @@ function request( string $url, ?array $body = null, array $headers = array(), st
 	if ( $cookies ) {
 		curl_setopt_array( $curl, array( CURLOPT_COOKIEFILE => $cookies, CURLOPT_COOKIEJAR => $cookies ) );
 	}
+	$session = '';
+	curl_setopt(
+		$curl,
+		CURLOPT_HEADERFUNCTION,
+		function ( $curl, $line ) use ( &$session ) {
+			$session = preg_match( '/^mcp-session-id: *(\S+)/i', $line, $match ) ? $match[1] : $session;
+			return strlen( $line );
+		}
+	);
 	$raw = (string) curl_exec( $curl );
-	return array( curl_getinfo( $curl, CURLINFO_RESPONSE_CODE ), json_decode( $raw, true ), $raw );
+	return array( curl_getinfo( $curl, CURLINFO_RESPONSE_CODE ), json_decode( $raw, true ), $raw, $session );
 }
 
 function owner( string $action, array $data = array(), string $browser = 'owner' ): array {
@@ -62,6 +71,14 @@ function agent( string $tool, array $arguments = array() ): array {
 	global $mcp;
 	$answer = request( $mcp, array( 'jsonrpc' => '2.0', 'id' => 1, 'method' => 'tools/call', 'params' => array( 'name' => $tool, 'arguments' => $arguments ?: new stdClass() ) ) );
 	return $answer[1]['result']['structuredContent'] ?? array( 'error' => $answer[2] );
+}
+
+/** Runs an ability on the finished site the way an agent does. */
+function ability( string $name, array $input ): array {
+	global $claim, $auth, $session;
+	$call   = array( 'name' => 'mcp-adapter-execute-ability', 'arguments' => array( 'ability_name' => $name, 'parameters' => $input ) );
+	$answer = request( $claim[1]['agent']['url'], array( 'jsonrpc' => '2.0', 'id' => 2, 'method' => 'tools/call', 'params' => $call ), array( ...$auth, "Mcp-Session-Id: $session" ) );
+	return json_decode( $answer[1]['result']['content'][0]['text'] ?? '', true ) ?? array( 'error' => $answer[2] );
 }
 
 function finished(): array {
@@ -83,7 +100,11 @@ $local  = "http://127.0.0.1:$ports[1]";
 $config = preg_replace_callback(
 	"~'(https://[^']+)'~",
 	fn( $match ) => is_file( "$release/" . basename( $match[1] ) ) ? "'$local/" . basename( $match[1] ) . "'" : $match[0],
-	str_replace( 'https://github.com/draganescu/lean-wp/releases/latest/download', $local, file_get_contents( "$site/lean-setup/config.php" ) )
+	str_replace(
+		array( 'https://github.com/draganescu/lean-wp/releases/latest/download', 'https://raw.githubusercontent.com/draganescu/lean-wp/main/' ),
+		array( $local, 'file://' . dirname( __DIR__ ) . '/' ),
+		file_get_contents( "$site/lean-setup/config.php" )
+	)
 );
 file_put_contents( "$site/lean-setup/config.php", $config );
 serve( $site, $ports[0], "$work/site.log" );
@@ -120,7 +141,9 @@ $names = array_column( $admin['plugins'] ?? array(), 'name' );
 check( 'another admin brings the parts that it needs', in_array( 'wordpress-for-writers', $names, true ) && in_array( 'lean-local-sign-in', $names, true ) && ! in_array( 'lean-classic-admin', $names, true ), $admin );
 check( 'and waits for the owner', array( 'wordpress-for-writers' ) === ( $admin['waiting_for_owner'] ?? null ), $admin );
 agent( 'blueprint_update', array( 'remove_plugins' => array( 'wordpress-for-writers' ) ) );
-check( 'an agent finds the admins', array( 'wordpress-for-writers', 'lean-classic-admin' ) === array_values( array_intersect( array( 'wordpress-for-writers', 'lean-classic-admin' ), array_column( agent( 'catalog_search' )['parts'] ?? array(), 'name' ) ) ) );
+$choices = array_column( agent( 'catalog_search' )['choices'] ?? array(), null, 'name' );
+check( 'an agent finds the choices of the catalog', ! array_diff( array( 'lean-classic-admin', 'wordpress-for-writers', 'agent' ), array_keys( $choices ) ), $choices );
+check( 'only the owner can choose an agent as the admin', true === ( $choices['agent']['owner_only'] ?? null ) && isset( agent( 'blueprint_update', array( 'add_plugins' => array( 'agent' ) ) )['error'] ), $choices );
 
 echo "== A run that fails\n";
 $broken = preg_replace( "~('sqlite' *=> *')[^']+~", "\\1$local/missing.zip", $config );
@@ -142,7 +165,8 @@ check( 'setup notices it', 'The run stopped without finishing.' === ( finished()
 echo "== The installation\n";
 $plan = agent( 'blueprint_update', array( 'title' => 'Ceramics & "Co"', 'theme' => 'twentytwentyfive', 'add_plugins' => array( 'lean-classic-admin' ) ) );
 check( 'the plan is a blueprint', 2 === ( $plan['blueprint']['version'] ?? 0 ), $plan );
-owner( 'agent-access', array( 'on' => true ) );
+$plan = owner( 'update', array( 'add_plugins' => array( 'agent' ) ) );
+check( 'the owner adds an agent as another admin', true === ( $plan[1]['agent_access'] ?? null ) && in_array( 'wordpress.org:ai', array_column( $plan[1]['plugins'], 'name' ), true ), $plan );
 $repositories = array( 'https://github.com/WordPress/classic-editor', 'https://github.com/WordPress/classic-widgets' );
 agent( 'blueprint_update', array( 'add_plugins' => $repositories ) );
 foreach ( $repositories as $name ) {
@@ -162,6 +186,11 @@ check( 'the setup address is dead', null === request( $mcp, $list )[1] );
 $auth = array( 'Authorization: Basic ' . base64_encode( 'owner:' . ( $claim[1]['agent']['password'] ?? '' ) ), 'Accept: application/json, text/event-stream' );
 $hello = request( $claim[1]['agent']['url'] ?? $url, array( 'jsonrpc' => '2.0', 'id' => 1, 'method' => 'initialize', 'params' => array( 'protocolVersion' => '2025-06-18', 'capabilities' => new stdClass(), 'clientInfo' => array( 'name' => 'check', 'version' => '1' ) ) ), $auth );
 check( 'an agent connects to the finished site', isset( $hello[1]['result']['serverInfo'] ), $hello );
+$session = $hello[3];
+$post = ability( 'core-experimental/content-create', array( 'type' => 'post', 'title.raw' => 'By an agent', 'status' => 'publish' ) );
+check( 'the agent publishes a post', true === ( $post['success'] ?? null ), $post );
+$settings = ability( 'core-experimental/settings-update', array( 'description' => 'Set by an agent' ) );
+check( 'the agent changes a setting', true === ( $settings['success'] ?? null ), $settings );
 check( 'no PHP warnings', ! preg_match( '/PHP (Warning|Fatal|Notice|Deprecated).*/', file_get_contents( "$work/site.log" ), $match ), $match ?? null );
 
 exit( $failed ? 1 : 0 );

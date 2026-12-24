@@ -31,7 +31,7 @@ class Tools {
 			array(
 				'name'        => 'catalog_search',
 				'title'       => 'Search the catalog',
-				'description' => 'Finds plugins or themes to install. Without a query it lists the optional WordPress parts of this release and the other admins. With a query it also searches the wordpress.org directory. Use the returned names in blueprint_update.',
+				'description' => 'Finds plugins or themes to install. Without a query it lists the choices that setup offers, such as the admin, and the optional WordPress parts of this release. With a query it also searches the wordpress.org directory. Use the returned names in blueprint_update.',
 				'inputSchema' => array(
 					'type'                 => 'object',
 					'properties'           => array(
@@ -52,7 +52,7 @@ class Tools {
 			array(
 				'name'        => 'blueprint_update',
 				'title'       => 'Change the blueprint',
-				'description' => 'Changes only the keys you send. Required parts are added by themselves. If one value is refused, nothing changes. Agent access cannot be set here.',
+				'description' => 'Changes only the keys you send. Required parts are added by themselves. If one value is refused, nothing changes. Choices marked owner_only cannot be added here.',
 				'inputSchema' => array(
 					'type'                 => 'object',
 					'properties'           => array(
@@ -87,9 +87,9 @@ class Tools {
 		return 'This server sets up a new WordPress site. WordPress is not installed yet. '
 			. 'Ask the person what the site is for, build the blueprint with blueprint_update, show it to them, and call blueprint_run when they agree. '
 			. 'This WordPress starts very small: no admin, no theme, no REST API and no sign-in page. Each is an optional part that catalog_search lists. '
-			. 'Someone who wants to manage the site in a browser needs an admin. lean-classic-admin does everything. wordpress-for-writers is only for writing posts, and the owner has to approve it. Most plugins from wordpress.org expect lean-classic-admin, which brings lean-rest-api. '
+			. 'Someone who wants to manage the site needs an admin, and catalog_search lists the choices. Most plugins from wordpress.org expect lean-classic-admin, which brings lean-rest-api. '
 			. 'Without a theme the site has no public pages. '
-			. 'The person approves code from GitHub, switches on agent access and becomes the owner on the setup screen, the page where they copied this address. You cannot do those for them.';
+			. 'The person approves code from GitHub, lets agents work on the finished site and becomes the owner on the setup screen, the page where they copied this address. You cannot do those for them.';
 	}
 
 	public function call( string $name, array $arguments ): array {
@@ -135,28 +135,24 @@ class Tools {
 			$out += array( 'percent' => $run['percent'], 'step' => $run['step'], 'log' => array_slice( $run['log'], -10 ) );
 			$out['next'] = 'Call setup_status again in a few seconds.';
 		} else {
-			$out['agent_access'] = $state['agent_access'];
+			$out['agent_access'] = $this->plan->lets_agents_in( $state['choices']['plugins'] );
 			$out['next']         = 'WordPress is installed. Ask the person to go back to the setup screen and become the owner. This address stops working after that.'
-				. ( $state['agent_access'] ? ' The setup screen then shows them the address and password for connecting an agent to the site.' : '' );
+				. ( $out['agent_access'] ? ' The setup screen then shows them the address and password for connecting an agent to the site.' : '' );
 		}
 		return $out;
 	}
 
 	public function search( array $arguments ): array {
-		$query = is_string( $arguments['query'] ?? '' ) ? trim( $arguments['query'] ?? '' ) : '';
-		$type  = 'theme' === ( $arguments['type'] ?? '' ) ? 'theme' : 'plugin';
-		$parts = array();
-		foreach ( 'plugin' === $type ? config()['admins'] : array() as $name => $admin ) {
-			if ( isset( $admin['source'] ) && ( '' === $query || self::matches( $query, "$name $admin[title] admin" ) ) ) {
-				$parts[] = array( 'name' => $name, 'title' => $admin['title'], 'requires' => $admin['requires'] );
-			}
-		}
+		$query   = is_string( $arguments['query'] ?? '' ) ? trim( $arguments['query'] ?? '' ) : '';
+		$type    = 'theme' === ( $arguments['type'] ?? '' ) ? 'theme' : 'plugin';
+		$parts   = array();
+		$choices = 'plugin' === $type ? $this->choices( $query ) : array();
 		foreach ( $this->plan->release->manifest()['parts'] as $name => $part ) {
-			if ( $part['type'] === $type && ( '' === $query || self::matches( $query, "$name $part[title]" ) ) ) {
+			if ( $part['type'] === $type && ! in_array( $name, array_column( $choices, 'name' ), true ) && ( '' === $query || self::matches( $query, "$name $part[title]" ) ) ) {
 				$parts[] = array( 'name' => $name, 'title' => $part['title'], 'requires' => $part['requires'] );
 			}
 		}
-		$out = array( 'parts' => $parts );
+		$out = array( 'choices' => $choices, 'parts' => $parts );
 		if ( '' === $query ) {
 			return $out;
 		}
@@ -191,6 +187,25 @@ class Tools {
 		return $out;
 	}
 
+	/** The options of the catalog, as an agent needs them. */
+	private function choices( string $query ): array {
+		$out = array();
+		foreach ( $this->plan->release->manifest()['groups'] as $group ) {
+			foreach ( $group['options'] as $option ) {
+				if ( '' === $query || self::matches( $query, "$group[title] $option[name] $option[title]" ) ) {
+					$out[] = array(
+						'name'       => $option['name'],
+						'group'      => $group['title'],
+						'title'      => $option['title'],
+						'about'      => $option['about'],
+						'owner_only' => $this->plan->lets_agents_in( array( $option['name'] ) ),
+					);
+				}
+			}
+		}
+		return $out;
+	}
+
 	/** Whether one of the words is in the text. */
 	private static function matches( string $words, string $text ): bool {
 		return (bool) preg_match( '/' . str_replace( ' ', '|', preg_quote( $words, '/' ) ) . '/i', $text );
@@ -201,24 +216,25 @@ class Tools {
 		$plugins = array_map(
 			fn( $plugin ) => array_intersect_key( $plugin, array_flip( array( 'name', 'title', 'from' ) ) )
 				+ ( $plugin['because'] ? array( 'required_by' => $plugin['because'] ) : array() ),
-			$this->plan->plugins( $state )
+			$this->plan->planned( $state )
 		);
 		return array(
 			'blueprint'         => $this->plan->blueprint( $state ),
 			'plugins'           => $plugins,
-			'agent_access'      => $state['agent_access'],
+			'agent_access'      => $this->plan->lets_agents_in( $state['choices']['plugins'] ),
 			'waiting_for_owner' => $this->plan->waiting( $state ),
 		);
 	}
 
-	public function update( array $arguments ): array {
+	/** @param bool $by_owner Whether the call comes from the setup screen. */
+	public function update( array $arguments, bool $by_owner = false ): array {
 		$this->plan->release->manifest(); // Loaded first, because it saves the state too.
 		$this->state->update(
-			function ( $state ) use ( $arguments ) {
+			function ( $state ) use ( $arguments, $by_owner ) {
 				$this->must_be_planning( $state );
-				$state['choices'] = $this->plan->change( $state['choices'], $arguments );
+				$state['choices'] = $this->plan->change( $state['choices'], $arguments, $by_owner );
 				// Code that was taken out needs a new approval if it comes back.
-				$state['approved'] = array_values( array_intersect( $state['approved'], $state['choices']['plugins'] ) );
+				$state['approved'] = array_values( array_intersect( $state['approved'], array_column( $this->plan->planned( $state ), 'name' ) ) );
 				$this->plan->blueprint( $state );
 				return $state;
 			}
@@ -235,20 +251,6 @@ class Tools {
 				if ( $on ) {
 					$state['approved'][] = $name;
 				}
-				return $state;
-			}
-		);
-		return $this->blueprint();
-	}
-
-	/** Only the setup screen calls this. */
-	public function agent_access( bool $on ): array {
-		$this->plan->release->manifest();
-		$this->state->update(
-			function ( $state ) use ( $on ) {
-				$this->must_be_planning( $state );
-				$state['agent_access'] = $on;
-				$this->plan->blueprint( $state );
 				return $state;
 			}
 		);
@@ -298,6 +300,7 @@ class Tools {
 
 	/** The state, after giving up on a run that died. */
 	private function current(): array {
+		$this->plan->release->manifest(); // Loaded first, because it saves the state too.
 		$state = $this->state->get();
 		if ( 'running' !== $state['phase'] || time() - $state['run']['started'] < self::START ) {
 			return $state;

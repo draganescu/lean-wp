@@ -3,15 +3,16 @@
 namespace Lean\Setup;
 
 /**
- * The release that setup installs from: lean core and its parts, as manifest.json lists them.
+ * What setup installs from: a release with lean core and its parts, as manifest.json lists them, and the
+ * catalog of choices that setup offers.
  */
 class Release {
 	public function __construct( private State $state ) {}
 
 	/**
-	 * The manifest, fetched once per setup so that the plan and the run use the same release.
+	 * The manifest and the catalog, fetched once per setup so that the plan and the run use the same ones.
 	 *
-	 * @return array{version: string, core: string, core_sha256: string, parts: array<string, array{title: string, type: string, requires: string[], source: string}>}
+	 * @return array{version: string, core: string, core_sha256: string, parts: array<string, array{title: string, type: string, requires: string[], source: string}>, groups: array}
 	 */
 	public function manifest(): array {
 		$saved = $this->state->get()['manifest'];
@@ -42,8 +43,40 @@ class Release {
 			'core_sha256' => $raw['core']['sha256'],
 			'parts'       => $parts,
 		);
-		$this->state->update( fn( $state ) => array_merge( $state, array( 'manifest' => $manifest ) ) );
+
+		$catalog = json_decode( self::fetch( config()['catalog'] ), true );
+		if ( 1 !== ( $catalog['format'] ?? null ) ) {
+			throw new Setup_Error( 'This installer cannot read the catalog of choices. Download the latest installer.' );
+		}
+		$manifest['groups'] = $this->groups( $catalog['groups'], $parts );
+		$this->state->update(
+			function ( $state ) use ( $manifest, $catalog, $parts ) {
+				// A setup starts with these only once. After that, they can be removed.
+				if ( empty( $state['started'] ) ) {
+					$state['started']            = true;
+					$state['choices']['plugins'] = array_values( array_intersect( $catalog['start_with'], array_keys( $parts ) ) );
+				}
+				$state['manifest'] = $manifest;
+				return $state;
+			}
+		);
 		return $manifest;
+	}
+
+	/** The choices of the catalog that work with this release. The catalog can be newer. */
+	private function groups( array $groups, array $parts ): array {
+		foreach ( $groups as &$group ) {
+			$group['options'] = array_values(
+				array_filter(
+					$group['options'],
+					function ( $option ) use ( $parts ) {
+						$needs = $option['requires'] ?? array( $option['name'] );
+						return ! array_diff( preg_grep( '/^lean-/', $needs ), array_keys( $parts ) );
+					}
+				)
+			);
+		}
+		return array_values( array_filter( $groups, fn( $group ) => $group['options'] ) );
 	}
 
 	/** Downloads a small document, or a file when $to is given. */

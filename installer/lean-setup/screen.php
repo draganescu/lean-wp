@@ -129,8 +129,8 @@ summary { cursor: pointer; font-weight: 600; }
 			<form id="basics" class="two">
 				<div class="field"><label for="title">Site title</label><input id="title" maxlength="100"></div>
 				<div class="field"><label for="theme">Theme</label><select id="theme"></select></div>
-				<div class="field"><label for="admin">Admin</label><select id="admin"></select></div>
 			</form>
+			<div id="choices" class="stack"></div>
 			<div>
 				<span class="label" id="plugins-label" tabindex="-1">Plugins and parts</span>
 				<ul id="plugins" aria-labelledby="plugins-label"></ul>
@@ -141,10 +141,6 @@ summary { cursor: pointer; font-weight: 600; }
 					<div class="address"><input id="query" placeholder="Search, or paste a GitHub address"><button>Find</button></div>
 				</form>
 				<ul id="results" aria-live="polite"></ul>
-			</div>
-			<div class="row">
-				<div><strong id="access-label">Agent access after setup</strong><span class="soft">Lets an agent that you give a password work on the finished site. Only you can switch this on.</span></div>
-				<button class="switch" id="access" role="switch" aria-labelledby="access-label"><i></i></button>
 			</div>
 			<details>
 				<summary>Blueprint</summary>
@@ -300,7 +296,7 @@ summary { cursor: pointer; font-weight: 600; }
 		$( 'failed' ).textContent = state.last_run ? `The last installation did not finish, and nothing was changed on the site. ${ state.last_run.error }` : '';
 
 		// Redrawing would take the focus away, so it happens only when the plan changed.
-		const now = JSON.stringify( [ state.choices, state.approved, state.agent_access, state.plugins ] );
+		const now = JSON.stringify( [ state.choices, state.approved, state.plugins ] );
 		if ( now === shown ) {
 			return;
 		}
@@ -315,12 +311,28 @@ summary { cursor: pointer; font-weight: 600; }
 		}
 		$( 'theme' ).replaceChildren( ...Object.entries( themes ).map( ( [ value, label ] ) => new Option( label, value, false, value === state.choices.theme ) ) );
 
-		const admins = Object.entries( { '': 'None: an agent or WP-CLI manages the site', ...state.admins } );
-		const admin = admins.find( ( [ value ] ) => state.choices.plugins.includes( value ) )?.[ 0 ] || '';
-		$( 'admin' ).replaceChildren( ...admins.map( ( [ value, label ] ) => new Option( label, value, false, value === admin ) ) );
+		const used = document.activeElement.id;
+		$( 'choices' ).replaceChildren( ...state.groups.map( ( group ) => {
+			const list = make( 'div', { className: 'stack', role: 'group' }, make( 'div', {}, make( 'strong', { id: `group-${ group.name }`, textContent: group.title } ), make( 'div', { className: 'soft', textContent: group.about } ) ) );
+			list.setAttribute( 'aria-labelledby', `group-${ group.name }` );
+			list.append( ...group.options.map( ( option ) => {
+				const id = `choice-${ option.name }`;
+				const on = state.choices.plugins.includes( option.name );
+				const button = make( 'button', { id, type: 'button', className: 'switch', onclick: () => change( { [ on ? 'remove_plugins' : 'add_plugins' ]: [ option.name ] } ) }, make( 'i' ) );
+				button.setAttribute( 'role', 'switch' );
+				button.setAttribute( 'aria-checked', on );
+				button.setAttribute( 'aria-labelledby', `${ id }-title` );
+				button.setAttribute( 'aria-describedby', `${ id }-about` );
+				return make( 'div', { className: 'row' }, make( 'div', {}, make( 'strong', { id: `${ id }-title`, textContent: option.title } ), make( 'span', { id: `${ id }-about`, className: 'soft', textContent: option.about } ) ), button );
+			} ) );
+			return list;
+		} ) );
+		if ( used.startsWith( 'choice-' ) ) {
+			$( used )?.focus();
+		}
 
 		$( 'plugins' ).replaceChildren( ...state.plugins.map( ( plugin ) => {
-			const about = plugin.required_by ? `Needed by ${ plugin.required_by }` : { release: 'Part of WordPress', github: 'From GitHub', 'wordpress.org': 'From wordpress.org', 'agent-access': 'Switched on by you' }[ plugin.from ];
+			const about = plugin.required_by ? `Needed by ${ plugin.required_by }` : { release: 'Part of WordPress', github: 'From GitHub', 'wordpress.org': 'From wordpress.org' }[ plugin.from ];
 			const row = make( 'li', { className: 'row' }, make( 'div', {}, make( 'strong', { textContent: plugin.title } ), make( 'span', { className: 'soft', textContent: about } ) ) );
 			if ( state.choices.plugins.includes( plugin.name ) ) {
 				const remove = make( 'button', { className: 'plain', textContent: 'Remove', onclick: () => change( { remove_plugins: [ plugin.name ] }, `Removed ${ plugin.title }`, true ) } );
@@ -340,7 +352,6 @@ summary { cursor: pointer; font-weight: 600; }
 			)
 		) );
 		$( 'approvals' ).hidden = ! state.waiting_for_owner.length;
-		$( 'access' ).setAttribute( 'aria-checked', state.agent_access );
 		$( 'blueprint' ).textContent = JSON.stringify( state.blueprint, null, 2 );
 		$( 'run' ).disabled = !! ( state.waiting_for_owner.length || state.server.problems.length );
 		$( 'run-note' ).textContent = state.waiting_for_owner.length ? 'Approve or remove the code from GitHub first.' : '';
@@ -349,11 +360,6 @@ summary { cursor: pointer; font-weight: 600; }
 	$( 'basics' ).onsubmit = ( event ) => event.preventDefault();
 	$( 'title' ).onchange = () => change( { title: $( 'title' ).value } );
 	$( 'theme' ).onchange = () => change( { theme: $( 'theme' ).value } );
-	$( 'admin' ).onchange = () => {
-		const name = $( 'admin' ).value;
-		change( { remove_plugins: Object.keys( state.admins ).filter( ( other ) => other !== name ), add_plugins: name ? [ name ] : [] }, name && `Added ${ state.admins[ name ] }` );
-	};
-	$( 'access' ).onclick = () => act( 'agent-access', { on: ! state.agent_access } );
 	$( 'run' ).onclick = () => act( 'run' );
 	$( 'download' ).onclick = () => {
 		const link = make( 'a', { href: URL.createObjectURL( new Blob( [ JSON.stringify( state.blueprint, null, 2 ) ], { type: 'application/json' } ) ), download: 'blueprint.json' } );
@@ -371,11 +377,11 @@ summary { cursor: pointer; font-weight: 600; }
 		$( 'results' ).replaceChildren( make( 'li', { className: 'soft', textContent: 'Searching…' } ) );
 		try {
 			const found = await call( 'search', { query } );
-			const items = [ ...found.parts, ...( found.wordpress_org ? found.wordpress_org.results : [] ) ];
+			const items = [ ...found.choices, ...found.parts, ...( found.wordpress_org ? found.wordpress_org.results : [] ) ];
 			$( 'results' ).replaceChildren( ...items.map( ( item ) => {
 				const add = make( 'button', { textContent: 'Add', onclick: () => change( { add_plugins: [ item.name ] }, `Added ${ item.title }` ) } );
 				add.setAttribute( 'aria-label', `Add ${ item.title }` );
-				return make( 'li', { className: 'row' }, make( 'div', {}, make( 'strong', { textContent: item.title } ), make( 'span', { className: 'soft', textContent: item.description || item.name } ) ), add );
+				return make( 'li', { className: 'row' }, make( 'div', {}, make( 'strong', { textContent: item.title } ), make( 'span', { className: 'soft', textContent: item.about || item.description || item.name } ) ), add );
 			} ) );
 			if ( found.note || ! items.length ) {
 				$( 'results' ).append( make( 'li', { className: 'soft', textContent: found.note || 'Nothing found.' } ) );
@@ -425,7 +431,7 @@ summary { cursor: pointer; font-weight: 600; }
 			$( 'claimed' ).hidden = false;
 			$( 'claimed-text' ).textContent = site.admin_url
 				? 'Setup has removed itself. You are signed in.'
-				: 'Setup has removed itself. This site has no admin, so an agent or WP-CLI manages it.';
+				: `Setup has removed itself. ${ site.agent ? 'Your agent manages this site.' : 'This site has no admin, so only WP-CLI manages it.' }`;
 			$( 'open-site' ).href = site.site_url;
 			$( 'open-site' ).hidden = ! site.theme;
 			$( 'open-admin' ).href = site.admin_url;

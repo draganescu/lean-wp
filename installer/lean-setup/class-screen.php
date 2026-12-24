@@ -51,13 +51,10 @@ class Screen {
 				case 'search':
 					respond( 200, $this->tools->search( $data ) );
 				case 'update':
-					$this->tools->update( $data );
+					$this->tools->update( $data, true );
 					break;
 				case 'approve':
 					$this->tools->approve( (string) ( $data['name'] ?? '' ), ! empty( $data['on'] ) );
-					break;
-				case 'agent-access':
-					$this->tools->agent_access( ! empty( $data['on'] ) );
 					break;
 				case 'run':
 					$this->tools->run();
@@ -121,8 +118,8 @@ class Screen {
 
 	/** Everything the screen shows. */
 	private function view(): array {
-		$state = $this->state->get();
 		$plan  = $this->tools->blueprint();
+		$state = $this->state->get();
 		$parts = $this->tools->plan->release->manifest()['parts'];
 		return $this->tools->status() + $plan + array(
 			'mcp_url'   => $state['site_url'] . '?setup-mcp=' . $state['agent_key'],
@@ -130,7 +127,7 @@ class Screen {
 			'agent'     => $state['agent_seen'] ? array( 'name' => $state['agent_name'], 'ago' => time() - $state['agent_seen'] ) : null,
 			'choices'   => $state['choices'],
 			'approved'  => $state['approved'],
-			'admins'    => array_map( fn( $admin ) => $admin['title'], config()['admins'] ),
+			'groups'    => $this->tools->plan->release->manifest()['groups'],
 			'themes'    => array_map( fn( $part ) => $part['title'], array_filter( $parts, fn( $part ) => 'theme' === $part['type'] ) ),
 		);
 	}
@@ -186,7 +183,7 @@ class Screen {
 			'admin_url' => lean_admin_url(),
 			'theme'     => '' !== $state['choices']['theme'],
 		);
-		if ( $state['agent_access'] ) {
+		if ( $this->tools->plan->lets_agents_in( $state['choices']['plugins'] ) ) {
 			$out['agent'] = array( 'url' => rest_url( 'mcp/mcp-adapter-default-server' ), 'username' => $login, 'password' => '' );
 			if ( wp_is_application_passwords_available_for_user( $owner ) ) {
 				$created = \WP_Application_Passwords::create_new_application_password( $owner, array( 'name' => 'Agent, created at setup' ) );
