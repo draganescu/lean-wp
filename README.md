@@ -157,11 +157,21 @@ Setup warns the person and the agent if the plan has no option of the `admin` gr
 
 The **AI agent** option is an admin without screens. It installs the [MCP Adapter](https://wordpress.org/plugins/mcp-adapter/) and the [AI plugin](https://wordpress.org/plugins/ai/), and switches on every feature of the AI plugin that has abilities. The abilities that generate text, images or speech work only after an AI provider is connected, which needs `lean-classic-admin`. Automatic checks of comments from guests stay off.
 
-The server needs PHP 8.1 or later with SQLite, a command-line PHP that the web server may start, and a folder that PHP can write to. A host that prepares sites can set `setup_key` in `lean-setup/config.php`, so that no one else can press Start first.
+The server needs PHP 8.1 or later with SQLite, MySQL or both, a command-line PHP that the web server may start, and a folder that PHP can write to. A host that prepares sites can set `setup_key` in `lean-setup/config.php`, so that no one else can press Start first.
 
 `installer/lean-github-plugins` is an ordinary plugin that the installer starts with. It adds plugins from GitHub, either a repository that is one plugin or one plugin out of a release that holds many, such as the releases of this repository. Parts of lean core always come from the release with the same version as the core. It also offers updates for plugins and themes with `Update URI: https://github.com/owner/repo`.
 
-`bin/package-installer.sh build/release` adds both zips to a release. `php tests/installer.php build/release` then installs a site from it, with the test in the place of the person and the agent.
+### The database
+
+A site keeps its data in a SQLite file unless somebody chooses a MySQL or MariaDB database. There are three ways to do that:
+
+- **On the screen.** The person enters the server, database name, user, password and table prefix. An agent can do the same with the tool `database_set`, but only for a server on the same machine. Only the person can choose a server on another machine, because whoever runs the database of a site can take over the site.
+- **With the script, if there is no database server yet.** `sudo sh lean-setup/database.sh` installs MariaDB with apt, dnf or apk, makes a database with its own user and random password, and tells setup about it. If MySQL or MariaDB is there already, it only adds the database and the user. An agent that can run commands on the server can do this.
+- **From the environment, in a container.** Setup reads the variables of the WordPress image for Docker: `WORDPRESS_DB_HOST`, `WORDPRESS_DB_NAME`, `WORDPRESS_DB_USER`, `WORDPRESS_DB_PASSWORD` and `WORDPRESS_TABLE_PREFIX`.
+
+Setup connects before it accepts a database, and refuses one that already has tables with the same prefix. If a run fails, it removes the tables that this run made. The password is not in the blueprint, and setup shows it to nobody, not even to the agent that entered it.
+
+`bin/package-installer.sh build/release` adds both zips to a release. `php tests/installer.php build/release` then installs a site from it, with the test in the place of the person and the agent. Add `mysql://user:password@127.0.0.1:3306/database` to install it on an empty database.
 
 ## Make a release
 
@@ -191,6 +201,8 @@ tests/run.sh build/release
 - `bin/cut.php` stops if a rule no longer matches anything or a patch no longer fits, because that means WordPress changed something.
 - `bin/verify.php` confirms that core and the parts add up to the release, byte for byte, apart from `patches/` and `additions/`.
 - `tests/run.sh` installs lean core on SQLite and activates the plugins you name. It checks content and permissions, the public site, the web APIs, the admin screens and a multisite network, as far as the parts are there. It fails on any PHP warning. Then it deactivates the plugins and checks that lean core is back to what it was.
+- With `MYSQL_HOST`, `MYSQL_USER` and `MYSQL_PASSWORD` set, `tests/run.sh` uses that server instead of SQLite.
+- `tests/database.sh` runs the installer's database script in a fresh container.
 - `tests/each.sh` does that for each plugin alone, and for everything but one plugin.
 - The checks also run with WooCommerce, which has to sell a product on lean core.
 

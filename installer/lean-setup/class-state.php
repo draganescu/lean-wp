@@ -25,6 +25,8 @@ class State {
 			'site_url'     => '',
 			'proxy'        => '', // Whether a proxy ends HTTPS, see Screen::start().
 			'php'          => '', // The command-line PHP.
+			'php_for'      => '', // The type of database that it was checked for.
+			'database'     => null, // What somebody chose, see Database.
 			'agent_seen'   => 0,
 			'agent_name'   => '',
 			'choices'      => array(
@@ -37,7 +39,7 @@ class State {
 			),
 			'approved'     => array(),
 			'manifest'     => null,
-			'run'          => array( 'percent' => 0, 'step' => '', 'started' => 0, 'log' => array(), 'error' => '' ),
+			'run'          => array( 'percent' => 0, 'step' => '', 'started' => 0, 'log' => array(), 'error' => '', 'database' => null, 'tables' => false ),
 		);
 	}
 

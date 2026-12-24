@@ -53,6 +53,9 @@ class Screen {
 				case 'update':
 					$this->tools->update( $data, true );
 					break;
+				case 'database':
+					$this->tools->database( $data, true );
+					break;
 				case 'approve':
 					$this->tools->approve( (string) ( $data['name'] ?? '' ), ! empty( $data['on'] ) );
 					break;

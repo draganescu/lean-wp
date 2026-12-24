@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds a throwaway site from a cut, installs it on SQLite and runs the checks.
+# Builds a throwaway site from a cut, installs it and runs the checks.
 # Usage: tests/run.sh <cut-or-dist-dir> [plugin-or-theme...]
 #
 # The directory is one from bin/cut.php or one from bin/pack.php. Names are the ones in manifest.json. What they
@@ -7,6 +7,8 @@
 #
 # PORT sets the port. EXTRA is a list of directories, separated by spaces, with other plugins to activate and themes to add.
 # If tests/ has a file with the name of such a plugin, it runs too.
+# The site uses SQLite. With MYSQL_HOST, MYSQL_USER and MYSQL_PASSWORD it uses that server, in a database of its own.
+# MYSQL_PORT is 3306 if it is not set.
 # KNOWN is a regular expression for the problems that those plugins have on full WordPress too.
 set -euo pipefail
 
@@ -22,6 +24,15 @@ server=
 export LEAN_URL="http://127.0.0.1:$port"
 export LEAN_LOG="$work/debug.log"
 export LEAN_KNOWN=${KNOWN:-}
+# Several of these can run at once on one server.
+export LEAN_DATABASE="lean_test_$port"
+database() {
+	php -r '
+		$server = new mysqli( getenv( "MYSQL_HOST" ), getenv( "MYSQL_USER" ), getenv( "MYSQL_PASSWORD" ), "", (int) ( getenv( "MYSQL_PORT" ) ?: 3306 ) );
+		$server->query( "DROP DATABASE IF EXISTS " . getenv( "LEAN_DATABASE" ) );
+		"create" === $argv[1] && $server->query( "CREATE DATABASE " . getenv( "LEAN_DATABASE" ) );
+	' "$1"
+}
 cleanup() {
 	status=$?
 	if [ -n "$server" ]; then kill "$server" 2>/dev/null || true; fi
@@ -35,6 +46,7 @@ cleanup() {
 		echo "  ok    no PHP warnings"
 	fi
 	rm -rf "${work:?}"
+	if [ -n "${MYSQL_HOST:-}" ]; then database drop; fi
 	exit "$status"
 }
 trap cleanup EXIT
@@ -90,14 +102,19 @@ while read -r kind name main; do
 	if [ "$kind" = plugin ]; then plugins+=("$main"); fi
 done <<< "$items"
 
-git init --quiet "$work/sqlite"
-git -C "$work/sqlite" fetch --quiet --depth 1 https://github.com/WordPress/sqlite-database-integration.git "$sqlite_commit"
-git -C "$work/sqlite" -c advice.detachedHead=false checkout --quiet FETCH_HEAD
-sqlite="$site/wp-content/plugins/sqlite-database-integration"
-mkdir -p "$sqlite" "$site/wp-content/mu-plugins"
-# -L because the plugin links to a sibling package.
-cp -RL "$work/sqlite/packages/plugin-sqlite-database-integration/." "$sqlite/"
-cp "$sqlite/db.copy" "$site/wp-content/db.php"
+if [ -n "${MYSQL_HOST:-}" ]; then
+	database create
+else
+	git init --quiet "$work/sqlite"
+	git -C "$work/sqlite" fetch --quiet --depth 1 https://github.com/WordPress/sqlite-database-integration.git "$sqlite_commit"
+	git -C "$work/sqlite" -c advice.detachedHead=false checkout --quiet FETCH_HEAD
+	sqlite="$site/wp-content/plugins/sqlite-database-integration"
+	mkdir -p "$sqlite"
+	# -L because the plugin links to a sibling package.
+	cp -RL "$work/sqlite/packages/plugin-sqlite-database-integration/." "$sqlite/"
+	cp "$sqlite/db.copy" "$site/wp-content/db.php"
+fi
+mkdir -p "$site/wp-content/mu-plugins"
 cp "$here/wp-config.php" "$site/"
 cp "$here/mu-plugins/checks.php" "$site/wp-content/mu-plugins/"
 cp -R "$here/theme" "$site/wp-content/themes/checks"

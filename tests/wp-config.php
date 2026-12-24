@@ -1,15 +1,17 @@
 <?php
 /**
- * Configuration for the throwaway test sites. SQLite needs no database server.
+ * Configuration for the throwaway test sites. SQLite needs no database server, so they use it unless MYSQL_HOST is set.
  */
 
-define( 'DB_NAME', 'lean' );
-define( 'DB_USER', '' );
-define( 'DB_PASSWORD', '' );
-define( 'DB_HOST', '' );
+define( 'DB_NAME', getenv( 'LEAN_DATABASE' ) );
+define( 'DB_USER', (string) getenv( 'MYSQL_USER' ) );
+define( 'DB_PASSWORD', (string) getenv( 'MYSQL_PASSWORD' ) );
+define( 'DB_HOST', getenv( 'MYSQL_HOST' ) ? getenv( 'MYSQL_HOST' ) . ':' . ( getenv( 'MYSQL_PORT' ) ?: 3306 ) : '' );
 define( 'DB_CHARSET', 'utf8mb4' );
 define( 'DB_COLLATE', '' );
-define( 'DB_ENGINE', 'sqlite' );
+if ( ! getenv( 'MYSQL_HOST' ) ) {
+	define( 'DB_ENGINE', 'sqlite' );
+}
 
 foreach ( array( 'AUTH', 'SECURE_AUTH', 'LOGGED_IN', 'NONCE' ) as $lean_key ) {
 	define( "{$lean_key}_KEY", "test-only-$lean_key-key" );

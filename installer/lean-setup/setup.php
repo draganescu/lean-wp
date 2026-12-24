@@ -8,6 +8,7 @@ namespace Lean\Setup;
 const VERSION = '0.1.0';
 
 require_once __DIR__ . '/class-state.php';
+require_once __DIR__ . '/class-database.php';
 require_once __DIR__ . '/class-release.php';
 require_once __DIR__ . '/class-plan.php';
 require_once __DIR__ . '/class-tools.php';

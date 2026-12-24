@@ -131,6 +131,28 @@ summary { cursor: pointer; font-weight: 600; }
 				<div class="field"><label for="title">Site title</label><input id="title" maxlength="100"></div>
 				<div class="field"><label for="theme">Theme</label><select id="theme"></select></div>
 			</form>
+			<form id="database" class="stack">
+				<div class="field"><label for="engine">Database</label><select id="engine"><option value="sqlite">SQLite: a file on this server, nothing to set up</option><option value="mysql">MySQL or MariaDB</option></select></div>
+				<p id="connected" class="soft" hidden></p>
+				<div id="server" class="stack" hidden>
+					<div class="two">
+						<div class="field"><label for="db-host">Server</label><input id="db-host" value="localhost" required></div>
+						<div class="field"><label for="db-name">Database name</label><input id="db-name" autocomplete="off" required></div>
+						<div class="field"><label for="db-user">Database user</label><input id="db-user" autocomplete="off" required></div>
+						<div class="field"><label for="db-password">Database password</label><input id="db-password" type="password" autocomplete="off"></div>
+						<div class="field"><label for="db-prefix">Table prefix</label><input id="db-prefix" value="wp_" required></div>
+					</div>
+					<div><button>Connect</button></div>
+					<details>
+						<summary>There is no database server yet</summary>
+						<div class="field">
+							<label for="db-script">Run this on the server</label>
+							<div class="address"><input id="db-script" readonly><button data-copy="db-script">Copy</button></div>
+							<p class="soft">It installs MariaDB, makes a database for this site and connects it here. An agent that can run commands on the server can do this for you.</p>
+						</div>
+					</details>
+				</div>
+			</form>
 			<div id="choices" class="stack"></div>
 			<div>
 				<span class="label" id="plugins-label" tabindex="-1">Plugins and parts</span>
@@ -248,6 +270,7 @@ summary { cursor: pointer; font-weight: 600; }
 	let state = null;
 	let shown = '';
 	let busy = false;
+	let connecting = false; // Somebody chose a database server and has not connected it yet.
 	let timer;
 
 	// news is for screen readers. leave says that the button that was pressed is about to go.
@@ -300,11 +323,21 @@ summary { cursor: pointer; font-weight: 600; }
 		$( 'failed' ).textContent = state.last_run ? `The last installation did not finish, and nothing was changed on the site. ${ state.last_run.error }` : '';
 
 		// Redrawing would take the focus away, so it happens only when the plan changed.
-		const now = JSON.stringify( [ state.choices, state.approved, state.plugins ] );
+		const now = JSON.stringify( [ state.choices, state.approved, state.plugins, state.server.database ] );
 		if ( now === shown ) {
 			return;
 		}
 		shown = now;
+
+		const database = state.server.database;
+		connecting = connecting && 'mysql' !== database.type;
+		if ( ! connecting ) {
+			$( 'engine' ).value = database.type;
+			$( 'server' ).hidden = true;
+		}
+		$( 'connected' ).hidden = connecting || 'mysql' !== database.type;
+		$( 'connected' ).textContent = `Setup uses the database ${ database.name } on ${ database.host }.`;
+		$( 'db-script' ).value = state.server.database_script;
 
 		if ( document.activeElement !== $( 'title' ) ) {
 			$( 'title' ).value = state.choices.title;
@@ -374,6 +407,19 @@ summary { cursor: pointer; font-weight: 600; }
 	$( 'basics' ).onsubmit = ( event ) => event.preventDefault();
 	$( 'title' ).onchange = () => change( { title: $( 'title' ).value } );
 	$( 'theme' ).onchange = () => change( { theme: $( 'theme' ).value } );
+	$( 'engine' ).onchange = () => {
+		connecting = 'mysql' === $( 'engine' ).value;
+		$( 'server' ).hidden = ! connecting;
+		if ( ! connecting ) {
+			act( 'database', { type: 'sqlite' } );
+		}
+	};
+	$( 'database' ).onsubmit = async ( event ) => {
+		event.preventDefault();
+		event.submitter.disabled = true;
+		await act( 'database', { type: 'mysql', host: $( 'db-host' ).value, name: $( 'db-name' ).value, user: $( 'db-user' ).value, password: $( 'db-password' ).value, prefix: $( 'db-prefix' ).value }, 'Connected' );
+		event.submitter.disabled = false;
+	};
 	$( 'run' ).onclick = () => act( 'run' );
 	$( 'download' ).onclick = () => {
 		const link = make( 'a', { href: URL.createObjectURL( new Blob( [ JSON.stringify( state.blueprint, null, 2 ) ], { type: 'application/json' } ) ), download: 'blueprint.json' } );

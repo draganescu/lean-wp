@@ -9,7 +9,7 @@
 				{
 					"name": "todays-wordpress",
 					"title": "WordPress as you know it",
-					"about": "Everything that a normal WordPress site has: Classic Admin, sign-in, the block editor, the default theme, and support for all plugins and themes. It stores its data in SQLite, and does not update WordPress itself yet.",
+					"about": "Everything that a normal WordPress site has: Classic Admin, sign-in, the block editor, the default theme, and support for all plugins and themes. It does not update WordPress itself yet.",
 					"theme": "ipsum",
 					"requires": [
 						"lean-classic-admin",
