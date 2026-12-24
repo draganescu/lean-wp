@@ -63,6 +63,27 @@
 					}
 				}
 			]
+		},
+		{
+			"name": "sign-in",
+			"title": "Sign-in",
+			"about": "Optional. Without these you sign in with a password, and an agent gets a password of its own. Your password works with both.",
+			"options": [
+				{
+					"name": "lean-oauth",
+					"title": "Local OAuth",
+					"about": "You sign in with your password. Agents and apps send you to this site, where you approve them, so you never copy a password for them. No other service is involved."
+				},
+				{
+					"name": "wordpress-com",
+					"title": "WordPress.com OAuth",
+					"about": "You can also sign in with your WordPress.com account. Agents and apps connect as with Local OAuth. If WordPress.com cannot be reached, your password still works.",
+					"requires": [
+						"lean-wpcom-sign-in",
+						"lean-oauth"
+					]
+				}
+			]
 		}
 	],
 	"start_with": [

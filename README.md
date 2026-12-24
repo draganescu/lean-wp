@@ -44,6 +44,8 @@ A release has the version of the WordPress it is cut from, always with three num
 | `lean-post-by-email` | Posting by email |  |
 | `lean-trackbacks` | Incoming trackbacks |  |
 | `lean-xml-rpc` | XML-RPC and pingbacks |  |
+| `lean-oauth` | OAuth server for agents and apps | `lean-local-sign-in`, `lean-rest-api` |
+| `lean-wpcom-sign-in` | Sign-in with WordPress.com | `lean-local-sign-in` |
 
 Themes require `lean-comment-form`, `lean-scripts`, and `lean-block-themes` or `lean-classic-themes`.
 
@@ -61,6 +63,24 @@ A plugin that wants to be the admin does two things:
 ```php
 add_filter( 'lean_admin_url', fn( $url ) => $url ?: admin_url( 'admin-post.php?action=my_admin' ) );
 ```
+
+### Choose how to sign in
+
+Core has no sign-in of its own. `lean-local-sign-in` is the sign-in page of WordPress, with a password. Two plugins in [`sign-in/`](sign-in) build on it:
+
+- **`lean-oauth`** makes the site its own OAuth server. An agent or app opens the site in the browser of the person, who signs in and approves it. It gets a token that lasts an hour and that it can renew. The server is the one proposed for the MCP Adapter in [WordPress/mcp-adapter#437](https://github.com/WordPress/mcp-adapter/pull/437). `bin/package-sign-in.sh` adds a fixed version of it, unchanged. Once the MCP Adapter ships it, this plugin can go.
+- **`lean-wpcom-sign-in`** adds "Continue with WordPress.com" to the sign-in page. The site registers itself with WordPress.com on first use, so there is no app to create. A WordPress.com account opens only the user that connected it, either while signed in or by entering the password once. Email addresses are not compared.
+
+WordPress.com only says who a person is. It does not give agents access to the site, so agents need `lean-oauth` with both choices.
+
+The password always works, also when WordPress.com cannot be reached. Without the password, use "Lost your password?" or `wp user reset-password`.
+
+Good to know about `lean-oauth`:
+
+- It needs HTTPS, except on a local site, and readable addresses. The web server has to hand `/.well-known/oauth-protected-resource` and `/.well-known/oauth-authorization-server` to WordPress. If it does not, the installer gives the agent an application password instead.
+- An administrator approves each new app once for the site. Then each user approves it for their own account.
+- Apps name themselves with the address of a public document (Client ID Metadata Documents), as MCP recommends. An app that can only use Dynamic Client Registration cannot connect by itself. With `lean-classic-admin`, add it under Settings > OAuth Clients.
+- To disconnect an app, delete its application password in the profile, or with `wp user application-password delete`.
 
 ### What other plugins need
 
@@ -141,6 +161,7 @@ php bin/cut.php build/wordpress build/cut
 php bin/verify.php build/wordpress build/cut
 php bin/pack.php build/cut build/release
 bin/package-installer.sh build/release
+bin/package-sign-in.sh build/release
 tests/run.sh build/release
 ```
 

@@ -137,7 +137,7 @@ class Tools {
 		} else {
 			$out['agent_access'] = $this->plan->lets_agents_in( $state['choices']['plugins'] );
 			$out['next']         = 'WordPress is installed. Ask the person to go back to the setup screen and become the owner. This address stops working after that.'
-				. ( $out['agent_access'] ? ' The setup screen then shows them the address and password for connecting an agent to the site.' : '' );
+				. ( $out['agent_access'] ? ' The setup screen then shows them how to connect an agent to the site.' : '' );
 		}
 		return $out;
 	}

@@ -182,10 +182,14 @@ class Screen {
 			'site_url'  => home_url( '/' ),
 			'admin_url' => lean_admin_url(),
 			'theme'     => '' !== $state['choices']['theme'],
+			// A plugin adds what the owner should do now, as title, text, label and url.
+			'next'      => apply_filters( 'lean_setup_next_steps', array() ),
 		);
 		if ( $this->tools->plan->lets_agents_in( $state['choices']['plugins'] ) ) {
 			$out['agent'] = array( 'url' => rest_url( 'mcp/mcp-adapter-default-server' ), 'username' => $login, 'password' => '' );
-			if ( wp_is_application_passwords_available_for_user( $owner ) ) {
+			// Agents find out how to sign in at /.well-known/, which some servers keep for themselves.
+			$out['agent']['oauth'] = ! empty( $data['well_known'] ) && class_exists( 'WP\OAuth\Server' ) && \WP\OAuth\Server::is_available();
+			if ( ! $out['agent']['oauth'] && wp_is_application_passwords_available_for_user( $owner ) ) {
 				$created = \WP_Application_Passwords::create_new_application_password( $owner, array( 'name' => 'Agent, created at setup' ) );
 				if ( ! is_wp_error( $created ) ) {
 					$out['agent']['password'] = \WP_Application_Passwords::chunk_password( $created[0] );
