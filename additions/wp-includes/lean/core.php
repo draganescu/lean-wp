@@ -54,6 +54,11 @@ add_filter(
  * They stay registered, so a plugin that depends on one still gets its own files.
  */
 function _lean_drop_missing_assets(): void {
+	// The address of this one, the colors of the admin, is worked out only when it prints.
+	$colors = wp_styles()->query( 'colors' );
+	if ( $colors && ! is_dir( ABSPATH . 'wp-admin/css/colors' ) ) {
+		$colors->src = false;
+	}
 	foreach ( array( wp_scripts(), wp_styles() ) as $assets ) {
 		foreach ( $assets->registered as $asset ) {
 			$path = is_string( $asset->src ) ? str_replace( $assets->base_url, '', $asset->src ) : '';
@@ -65,7 +70,7 @@ function _lean_drop_missing_assets(): void {
 	}
 }
 if ( ! lean_has( 'classic-admin' ) || ! lean_has( 'scripts' ) ) {
-	foreach ( array( 'admin_enqueue_scripts', 'enqueue_embed_scripts', 'login_enqueue_scripts', 'wp_enqueue_scripts' ) as $_lean_hook ) {
+	foreach ( array( 'admin_enqueue_scripts', 'enqueue_block_assets', 'enqueue_embed_scripts', 'login_enqueue_scripts', 'wp_enqueue_scripts' ) as $_lean_hook ) {
 		add_action( $_lean_hook, '_lean_drop_missing_assets', PHP_INT_MAX );
 	}
 	unset( $_lean_hook );

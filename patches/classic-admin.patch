@@ -9,6 +9,18 @@ index 5651447..f768954 100644
 +				return false;
 +			}
  			require_once ABSPATH . 'wp-admin/includes/class-wp-' . $required . '-list-table.php';
+diff --git a/wp-admin/index.php b/wp-admin/index.php
+index de5cc21..57b79ac 100644
+--- a/wp-admin/index.php
++++ b/wp-admin/index.php
+@@ -8,2 +8,7 @@
+ 
++if ( ! is_file( __DIR__ . '/admin.php' ) ) {
++	require dirname( __DIR__ ) . '/wp-includes/lean/no-classic-admin.php';
++	exit;
++}
++
+ /** Load WordPress Bootstrap */
 diff --git a/wp-settings.php b/wp-settings.php
 index 23f60b9..2ca0211 100644
 --- a/wp-settings.php

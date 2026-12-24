@@ -129,6 +129,7 @@ summary { cursor: pointer; font-weight: 600; }
 			<form id="basics" class="two">
 				<div class="field"><label for="title">Site title</label><input id="title" maxlength="100"></div>
 				<div class="field"><label for="theme">Theme</label><select id="theme"></select></div>
+				<div class="field"><label for="admin">Admin</label><select id="admin"></select></div>
 			</form>
 			<div>
 				<span class="label" id="plugins-label" tabindex="-1">Plugins and parts</span>
@@ -314,6 +315,10 @@ summary { cursor: pointer; font-weight: 600; }
 		}
 		$( 'theme' ).replaceChildren( ...Object.entries( themes ).map( ( [ value, label ] ) => new Option( label, value, false, value === state.choices.theme ) ) );
 
+		const admins = Object.entries( { '': 'None: an agent or WP-CLI manages the site', ...state.admins } );
+		const admin = admins.find( ( [ value ] ) => state.choices.plugins.includes( value ) )?.[ 0 ] || '';
+		$( 'admin' ).replaceChildren( ...admins.map( ( [ value, label ] ) => new Option( label, value, false, value === admin ) ) );
+
 		$( 'plugins' ).replaceChildren( ...state.plugins.map( ( plugin ) => {
 			const about = plugin.required_by ? `Needed by ${ plugin.required_by }` : { release: 'Part of WordPress', github: 'From GitHub', 'wordpress.org': 'From wordpress.org', 'agent-access': 'Switched on by you' }[ plugin.from ];
 			const row = make( 'li', { className: 'row' }, make( 'div', {}, make( 'strong', { textContent: plugin.title } ), make( 'span', { className: 'soft', textContent: about } ) ) );
@@ -344,6 +349,10 @@ summary { cursor: pointer; font-weight: 600; }
 	$( 'basics' ).onsubmit = ( event ) => event.preventDefault();
 	$( 'title' ).onchange = () => change( { title: $( 'title' ).value } );
 	$( 'theme' ).onchange = () => change( { theme: $( 'theme' ).value } );
+	$( 'admin' ).onchange = () => {
+		const name = $( 'admin' ).value;
+		change( { remove_plugins: Object.keys( state.admins ).filter( ( other ) => other !== name ), add_plugins: name ? [ name ] : [] }, name && `Added ${ state.admins[ name ] }` );
+	};
 	$( 'access' ).onclick = () => act( 'agent-access', { on: ! state.agent_access } );
 	$( 'run' ).onclick = () => act( 'run' );
 	$( 'download' ).onclick = () => {

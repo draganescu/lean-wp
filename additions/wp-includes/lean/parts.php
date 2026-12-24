@@ -24,6 +24,15 @@ function lean_version(): string {
 }
 
 /**
+ * Returns the address of the admin of this site, or nothing if it has none.
+ *
+ * An admin that is not the classic one gives its address with the lean_admin_url filter.
+ */
+function lean_admin_url(): string {
+	return lean_has( 'classic-admin' ) ? admin_url() : (string) apply_filters( 'lean_admin_url', '' );
+}
+
+/**
  * Puts the files of an active part back after an update of its plugin.
  *
  * Every part calls this when it loads.

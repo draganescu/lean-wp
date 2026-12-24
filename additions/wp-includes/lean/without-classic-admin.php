@@ -32,3 +32,52 @@ function show_admin_bar( $show ) {}
 function is_admin_bar_showing() {
 	return false;
 }
+
+// The media library uploads to a file of the classic admin. admin-ajax.php takes the same request.
+add_filter(
+	'plupload_default_settings',
+	static function ( $settings ) {
+		$settings['url'] = admin_url( 'admin-ajax.php', 'relative' );
+		return $settings;
+	}
+);
+
+/**
+ * Keeps the actions that work without the screens of the classic admin.
+ *
+ * The code of the others needs files that are missing.
+ *
+ * @param string[] $actions Actions that admin-ajax.php knows.
+ * @return string[]
+ */
+function _lean_editor_actions( array $actions ): array {
+	return array_intersect(
+		$actions,
+		array(
+			'ajax-tag-search',
+			'crop-image',
+			'delete-post',
+			'get-attachment',
+			'get-post-thumbnail-html',
+			'heartbeat',
+			'image-editor',
+			'imgedit-preview',
+			'media-create-image-subsizes',
+			'oembed-cache',
+			'parse-embed',
+			'parse-media-shortcode',
+			'query-attachments',
+			'rest-nonce',
+			'save-attachment',
+			'save-attachment-compat',
+			'save-attachment-order',
+			'send-attachment-to-editor',
+			'send-link-to-editor',
+			'set-attachment-thumbnail',
+			'set-post-thumbnail',
+			'upload-attachment',
+			'wp-link-ajax',
+			'wp-remove-post-lock',
+		)
+	);
+}

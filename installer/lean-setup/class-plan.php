@@ -7,6 +7,7 @@ namespace Lean\Setup;
  *
  * A plugin is chosen by one of these names:
  * - `lean-rest-api`: a part of this release
+ * - `wordpress-for-writers`: an admin from config.php
  * - `wordpress.org:woocommerce`: a plugin from the wordpress.org directory
  * - `https://github.com/owner/repo` or `https://github.com/owner/repo#ref`: a repository that is one plugin
  * - `https://github.com/owner/repo/releases/download/tag/plugin.zip`: a zip from a GitHub release
@@ -28,6 +29,19 @@ class Plan {
 		$name = trim( $name );
 		if ( $this->is_agent_access( $name ) ) {
 			throw new Setup_Error( 'Only the site owner can switch on agent access, on the setup screen.' );
+		}
+
+		foreach ( 'plugin' === $type ? config()['admins'] : array() as $admin => $about ) {
+			// The address of its repository means the same admin, with the parts that it requires.
+			if ( isset( $about['source'] ) && in_array( strtolower( $name ), array( $admin, strtolower( $about['repository'] ) ), true ) ) {
+				return array(
+					'name'     => $admin,
+					'from'     => 'github',
+					'title'    => $about['title'],
+					'source'   => $about['source'],
+					'requires' => $about['requires'],
+				);
+			}
 		}
 
 		$parts = $this->release->manifest()['parts'];

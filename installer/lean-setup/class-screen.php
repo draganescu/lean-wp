@@ -130,6 +130,7 @@ class Screen {
 			'agent'     => $state['agent_seen'] ? array( 'name' => $state['agent_name'], 'ago' => time() - $state['agent_seen'] ) : null,
 			'choices'   => $state['choices'],
 			'approved'  => $state['approved'],
+			'admins'    => array_map( fn( $admin ) => $admin['title'], config()['admins'] ),
 			'themes'    => array_map( fn( $part ) => $part['title'], array_filter( $parts, fn( $part ) => 'theme' === $part['type'] ) ),
 		);
 	}
@@ -180,10 +181,9 @@ class Screen {
 
 		$this->use_addresses( (string) ( $data['addresses'] ?? '' ) );
 
-		$has_admin = is_file( ABSPATH . 'wp-admin/index.php' );
-		$out       = array(
+		$out = array(
 			'site_url'  => home_url( '/' ),
-			'admin_url' => $has_admin ? admin_url() : '',
+			'admin_url' => lean_admin_url(),
 			'theme'     => '' !== $state['choices']['theme'],
 		);
 		if ( $state['agent_access'] ) {

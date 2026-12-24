@@ -153,11 +153,19 @@ echo "Addresses that plugins use\n";
 $response = request( 'POST', "$url/wp-admin/admin-ajax.php?lean_theme=checks", 'action=lean_checks', $form );
 check( 'admin-ajax.php runs the action of a plugin', 200 === $response['status'] && 'It answers' === $response['body'], $response );
 $response = request( 'POST', "$url/wp-admin/admin-ajax.php", 'action=heartbeat', $form );
-check( 'admin-ajax.php knows its own actions only with the admin', ( has( 'classic-admin' ) ? 200 : 400 ) === $response['status'], $response );
+check( 'admin-ajax.php knows its own actions only with their part', ( has( 'ajax-actions' ) ? 200 : 400 ) === $response['status'], $response );
 $response = request( 'POST', "$url/wp-admin/admin-ajax.php", 'action=add-category', array( ...$form, 'Authorization: Basic ' . base64_encode( "author:{$credentials['author']}" ) ) );
 check( 'admin-ajax.php survives an action without code', $response['status'] < 500, $response );
 $response = request( 'POST', "$url/wp-admin/admin-post.php", 'action=lean_checks', $form );
 check( 'admin-post.php runs the action of a plugin', 200 === $response['status'] && str_contains( $response['body'], 'It answers' ), $response );
+
+if ( ! has( 'classic-admin' ) ) {
+	echo "Another admin\n";
+	$response = request( 'GET', "$url/wp-admin/" );
+	check( 'without an admin, wp-admin says so', 404 === $response['status'] && str_contains( $response['body'], 'no admin' ), $response );
+	$response = request( 'GET', "$url/wp-admin/?lean_admin=1" );
+	check( 'wp-admin leads to the admin of a plugin', 302 === $response['status'] && str_contains( implode( "\n", $response['headers'] ), 'admin-post.php?action=lean_checks' ), $response );
+}
 
 echo "Parts with one address\n";
 foreach (
@@ -284,8 +292,9 @@ if ( has( 'xml-rpc' ) ) {
 	check( 'XML-RPC answers', str_contains( $response['body'], 'Hello!' ), $response );
 }
 
-if ( has( 'classic-admin' ) ) {
-	echo "Admin\n";
+$cookies = array();
+if ( has( 'local-sign-in' ) ) {
+	echo "Signed in\n";
 	$response = request(
 		'POST',
 		"$url/wp-login.php",
@@ -294,7 +303,20 @@ if ( has( 'classic-admin' ) ) {
 	);
 	preg_match_all( '/^Set-Cookie: ([^;]+)/mi', implode( "\n", $response['headers'] ), $cookies );
 	check( 'sign in', 302 === $response['status'] && count( $cookies[1] ) > 1, $response );
+	$cookies = array( 'Cookie: ' . implode( '; ', $cookies[1] ) );
 
+	$response = request( 'GET', "$url/wp-admin/admin-ajax.php?action=rest-nonce", '', $cookies );
+	check( has( 'ajax-actions' ) ? 'admin-ajax.php renews the key of the block editor' : 'admin-ajax.php does not know the block editor', ( has( 'ajax-actions' ) ? 200 : 400 ) === $response['status'], $response );
+	$response = request( 'POST', "$url/wp-admin/admin-ajax.php", 'action=query-attachments', array( ...$form, ...$cookies ) );
+	check( has( 'ajax-actions' ) ? 'it lists the media library' : 'nor the media library', has( 'ajax-actions' ) === ( true === ( $response['json']['success'] ?? null ) ), $response );
+	if ( ! has( 'classic-admin' ) ) {
+		$response = request( 'GET', "$url/wp-admin/admin-ajax.php?action=dashboard-widgets&widget=dashboard_primary", '', $cookies );
+		check( 'it refuses actions whose code comes with the classic admin', 400 === $response['status'], $response );
+	}
+}
+
+if ( has( 'classic-admin' ) ) {
+	echo "Admin\n";
 	$screens = array( 'index.php', 'edit.php', 'post-new.php', 'post.php?post=1&action=edit&lean_classic_editor=1', 'upload.php', 'edit-comments.php', 'themes.php', 'plugins.php', 'users.php', 'options-general.php' );
 	$classic = array_search( 'classic', $themes, true ) ?: 'checks';
 	array_push( $screens, "widgets.php?lean_theme=$classic", "nav-menus.php?action=edit&menu=0&lean_theme=$classic", "customize.php?lean_theme=$classic" );
@@ -303,7 +325,7 @@ if ( has( 'classic-admin' ) ) {
 		$screens[] = "site-editor.php?p=%2F&lean_theme=$block";
 	}
 	foreach ( $screens as $screen ) {
-		$response = request( 'GET', "$url/wp-admin/$screen", '', array( 'Cookie: ' . implode( '; ', $cookies[1] ) ) );
+		$response = request( 'GET', "$url/wp-admin/$screen", '', $cookies );
 		check_page( "open $screen", $response, '</html>' );
 	}
 }

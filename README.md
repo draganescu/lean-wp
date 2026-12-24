@@ -27,6 +27,7 @@ A release has the version of the WordPress it is cut from, always with three num
 
 | Plugin | Contents | Requires |
 | --- | --- | --- |
+| `lean-ajax-actions` | Actions of the block editor and the media library in `admin-ajax.php` |  |
 | `lean-scripts` | Block editor, scripts, styles and images |  |
 | `lean-theme-support` | Theme support: block styles and fonts | `lean-scripts` |
 | `lean-block-themes` | Block theme support | `lean-theme-support` |
@@ -35,7 +36,7 @@ A release has the version of the WordPress it is cut from, always with three num
 | `lean-classic-themes` | Classic theme support: widgets, menus and the Customizer | `lean-scripts`, `lean-theme-support` |
 | `lean-local-sign-in` | Local sign-in | `lean-scripts` |
 | `lean-rest-api` | REST API |  |
-| `lean-classic-admin` | Classic Admin | `lean-block-themes`, `lean-classic-editor`, `lean-classic-themes`, `lean-local-sign-in`, `lean-rest-api`, `lean-scripts`, `lean-theme-support` |
+| `lean-classic-admin` | Classic Admin | `lean-ajax-actions`, `lean-block-themes`, `lean-classic-editor`, `lean-classic-themes`, `lean-local-sign-in`, `lean-rest-api`, `lean-scripts`, `lean-theme-support` |
 | `lean-link-export` | Link export |  |
 | `lean-multisite` | Multisite: networks of sites |  |
 | `lean-multisite-admin` | Multisite admin screens | `lean-classic-admin`, `lean-multisite` |
@@ -46,6 +47,21 @@ A release has the version of the WordPress it is cut from, always with three num
 
 Themes require `lean-comment-form`, `lean-scripts`, and `lean-block-themes` or `lean-classic-themes`.
 
+### Choose an admin
+
+`lean-classic-admin` is the admin of WordPress. It is one choice, not a requirement: a plugin can be the admin instead.
+
+[WordPress for Writers](https://github.com/draganescu/wordpress-for-writers) is one. It is only for writing posts. It needs `lean-ajax-actions`, `lean-classic-editor`, `lean-local-sign-in`, `lean-rest-api`, `lean-scripts` and `lean-theme-support`, and the installer adds these with it. Settings, plugins and users have no screens then, so an agent or WP-CLI manages them.
+
+A plugin that wants to be the admin does two things:
+
+- It answers at an address that core has, such as `admin-post.php?action=<name>`, because `admin.php` comes with the classic admin.
+- It gives that address with the `lean_admin_url` filter. Then `/wp-admin/`, `/admin` and the end of the installer lead there.
+
+```php
+add_filter( 'lean_admin_url', fn( $url ) => $url ?: admin_url( 'admin-post.php?action=my_admin' ) );
+```
+
 ### What other plugins need
 
 Lean core is for plugins and themes that work with WordPress 7.2 or later. It keeps the functions and base classes that they call or extend while they load, and stands in for those whose part is missing. So a plugin that adds a widget, a REST route or an admin screen does not stop the site. It just has no effect until the part is there:
@@ -54,7 +70,7 @@ Lean core is for plugins and themes that work with WordPress 7.2 or later. It ke
 - Widgets and classic menus show only with `lean-classic-themes`.
 - Admin screens need `lean-classic-admin`, and the classic editor (`wp_editor()`) needs `lean-classic-editor`.
 - A site that is already a multisite network needs `lean-multisite`. It stops without it.
-- `admin-ajax.php` and `admin-post.php` are in core, for the actions of plugins. The actions of WordPress itself come with `lean-classic-admin`.
+- `admin-ajax.php` and `admin-post.php` are in core, for the actions of plugins. The actions of WordPress itself come with `lean-ajax-actions`. Those that belong to a screen of the classic admin also need `lean-classic-admin`.
 
 Scripts and styles of WordPress, such as jQuery, need `lean-scripts`. Without it, a plugin's own scripts still load, but those that build on WordPress scripts do not work.
 
