@@ -16,10 +16,11 @@ if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
 	echo "\"$version\" is not a version with three numbers."
 	exit 1
 fi
-(cd "$dist" && jq -r '(.core, .installer, .items[]) | "\(.sha256)  \(.asset)"' manifest.json | sha256sum --check --quiet)
+(cd "$dist" && jq -r '(.core, .installer, .app_starter, .items[]) | "\(.sha256)  \(.asset)"' manifest.json | sha256sum --check --quiet)
 
 notes=$(jq -r '
 	"Cut from WordPress \(.wordpress). To set up a new site with your AI agent, put the contents of `lean-installer.zip` in an empty web folder and open it.\n",
+	"To build an app with an AI agent, unpack `lean-app-starter.zip` and let the agent read `AGENTS.md` in it.\n",
 	"To do it by hand, install `lean-core.zip`, then add the plugins and themes you want, in this order.\n",
 	"| File | What it is | Requires |",
 	"| --- | --- | --- |",
