@@ -33,10 +33,9 @@ class State {
 				'language' => '',
 				'theme'    => '',
 				'options'  => array(),
-				'plugins'  => config()['preselected'],
+				'plugins'  => array(), // Release::manifest() puts in what the catalog starts with.
 			),
 			'approved'     => array(),
-			'agent_access' => false,
 			'manifest'     => null,
 			'run'          => array( 'percent' => 0, 'step' => '', 'started' => 0, 'log' => array(), 'error' => '' ),
 		);

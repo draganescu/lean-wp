@@ -7,7 +7,7 @@ namespace Lean\Setup;
  *
  * A plugin is chosen by one of these names:
  * - `lean-rest-api`: a part of this release
- * - `wordpress-for-writers`: an admin from config.php
+ * - `wordpress-for-writers`: a choice from the catalog, which can stand for several plugins
  * - `wordpress.org:woocommerce`: a plugin from the wordpress.org directory
  * - `https://github.com/owner/repo` or `https://github.com/owner/repo#ref`: a repository that is one plugin
  * - `https://github.com/owner/repo/releases/download/tag/plugin.zip`: a zip from a GitHub release
@@ -27,19 +27,18 @@ class Plan {
 	 */
 	public function resolve( string $name, string $type = 'plugin' ): array {
 		$name = trim( $name );
-		if ( $this->is_agent_access( $name ) ) {
-			throw new Setup_Error( 'Only the site owner can switch on agent access, on the setup screen.' );
-		}
-
-		foreach ( 'plugin' === $type ? config()['admins'] : array() as $admin => $about ) {
-			// The address of its repository means the same admin, with the parts that it requires.
-			if ( isset( $about['source'] ) && in_array( strtolower( $name ), array( $admin, strtolower( $about['repository'] ) ), true ) ) {
+		foreach ( 'plugin' === $type ? $this->options() : array() as $option ) {
+			if ( ! isset( $option['requires'] ) ) {
+				continue;
+			}
+			// The address of its repository means the same choice, with everything that it requires.
+			if ( $name === $option['name'] || strtolower( $name ) === strtolower( $option['repository'] ?? '' ) ) {
 				return array(
-					'name'     => $admin,
-					'from'     => 'github',
-					'title'    => $about['title'],
-					'source'   => $about['source'],
-					'requires' => $about['requires'],
+					'name'     => $option['name'],
+					'from'     => isset( $option['source'] ) ? 'github' : 'catalog',
+					'title'    => $option['title'],
+					'source'   => $option['source'] ?? '',
+					'requires' => $option['requires'],
 				);
 			}
 		}
@@ -99,57 +98,76 @@ class Plan {
 		throw new Setup_Error( "There is no $type called \"$name\". Use catalog_search to find names." );
 	}
 
-	/** Whether a name is the plugin that lets agents in, wherever it comes from. */
-	private function is_agent_access( string $name ): bool {
-		return (bool) preg_match( '~(^|[:/])mcp-adapter([.#/]|$)~i', $name );
+	/** Every option of the catalog. */
+	private function options(): array {
+		return array_merge( ...array_column( $this->release->manifest()['groups'], 'options' ) );
 	}
 
-	/** Chosen plugins, with everything they require in front of them. */
-	public function plugins( array $state ): array {
+	/** Whether these choices let agents work on the finished site. Only the owner can choose that. */
+	public function lets_agents_in( array $names ): bool {
+		return (bool) preg_grep( '~(^|[:/])mcp-adapter([.#/]|$)~i', array_column( $this->plugins( $names ), 'name' ) );
+	}
+
+	/** The plugins behind these names and the theme, with everything they require in front of them. */
+	public function plugins( array $names, string $theme = '' ): array {
 		$chosen = array();
-		$parts  = $this->release->manifest()['parts'];
-		// A release may lack a part that setup would start with.
-		$names  = array_filter( $state['choices']['plugins'], fn( $name ) => isset( $parts[ $name ] ) || ! in_array( $name, config()['preselected'], true ) );
 		$add    = function ( array $item, string $because ) use ( &$add, &$chosen ) {
 			foreach ( $item['requires'] as $name ) {
 				if ( ! isset( $chosen[ $name ] ) ) {
 					$add( $this->resolve( $name ), $item['title'] );
 				}
 			}
-			$chosen[ $item['name'] ] ??= $item + array( 'because' => $because );
+			if ( 'catalog' !== $item['from'] ) {
+				$chosen[ $item['name'] ] ??= $item + array( 'because' => $because );
+			}
 		};
 
-		if ( $state['choices']['theme'] ) {
-			$theme = $this->resolve( $state['choices']['theme'], 'theme' );
+		if ( $theme ) {
+			$theme = $this->resolve( $theme, 'theme' );
 			foreach ( $theme['requires'] as $name ) {
 				isset( $chosen[ $name ] ) || $add( $this->resolve( $name ), $theme['title'] );
 			}
 		}
-		if ( $state['agent_access'] ) {
-			$access = config()['agent_access'];
-			$add(
-				array(
-					'name'     => 'mcp-adapter',
-					'from'     => 'agent-access',
-					'title'    => 'Agent access (MCP Adapter)',
-					'source'   => $access['source'],
-					'requires' => $access['requires'],
-				),
-				''
-			);
-		}
 		foreach ( $names as $name ) {
 			$add( $this->resolve( $name ), '' );
 		}
-		foreach ( $names as $name ) {
+		foreach ( array_intersect( $names, array_keys( $chosen ) ) as $name ) {
 			$chosen[ $name ]['because'] = '';
 		}
 		return array_values( $chosen );
 	}
 
+	/** Every plugin that setup will install. */
+	public function planned( array $state ): array {
+		return $this->plugins( $state['choices']['plugins'], $state['choices']['theme'] );
+	}
+
+	/** Why nobody could manage the finished site, or nothing if somebody can. */
+	public function warning( array $state ): string {
+		$admins = array();
+		foreach ( $this->release->manifest()['groups'] as $group ) {
+			if ( 'admin' === $group['name'] ) {
+				$admins = array_column( $group['options'], 'name' );
+			}
+		}
+		$planned = array_merge( $state['choices']['plugins'], array_column( $this->planned( $state ), 'name' ) );
+		$screens = array_filter( array_intersect( $admins, $planned ), fn( $name ) => ! $this->lets_agents_in( array( $name ) ) );
+		if ( $screens ) {
+			return '';
+		}
+		if ( ! $this->lets_agents_in( $planned ) ) {
+			return 'The plan has no admin. Nobody can manage the finished site in a browser or through an agent, only with WP-CLI on the server.';
+		}
+		// WordPress gives out application passwords only then.
+		if ( ! str_starts_with( $state['site_url'], 'https:' ) && 'local' !== getenv( 'WP_ENVIRONMENT_TYPE' ) ) {
+			return 'The plan has only an agent as the admin, but this site does not use HTTPS. An agent can sign in only over HTTPS, so nobody could manage the finished site. Add another admin, or open setup over HTTPS.';
+		}
+		return '';
+	}
+
 	/** Code from GitHub that the owner has not approved yet. */
 	public function waiting( array $state ): array {
-		$names = array_column( array_filter( $this->plugins( $state ), fn( $plugin ) => 'github' === $plugin['from'] ), 'name' );
+		$names = array_column( array_filter( $this->planned( $state ), fn( $plugin ) => 'github' === $plugin['from'] ), 'name' );
 		return array_values( array_diff( $names, $state['approved'] ) );
 	}
 
@@ -176,18 +194,26 @@ class Plan {
 		}
 		$plugins = array_map(
 			fn( $plugin ) => is_array( $plugin['source'] ) ? array( 'source' => $plugin['source'], 'active' => true ) : $plugin['source'],
-			$this->plugins( $state )
+			$this->planned( $state )
 		);
 		if ( $plugins ) {
 			$blueprint['plugins'] = $plugins;
+		}
+		// These come after the plugins, because a plugin may reset its own options when it starts.
+		foreach ( $this->options() as $option ) {
+			if ( isset( $option['site_options'] ) && in_array( $option['name'], $choices['plugins'], true ) ) {
+				$blueprint['additionalStepsAfterExecution'][] = array( 'step' => 'setSiteOptions', 'options' => $option['site_options'] );
+			}
 		}
 		return $blueprint;
 	}
 
 	/**
 	 * Applies a change to the choices, or throws and applies nothing.
+	 *
+	 * @param bool $by_owner Whether the owner makes it, on the setup screen.
 	 */
-	public function change( array $choices, array $change ): array {
+	public function change( array $choices, array $change, bool $by_owner ): array {
 		$text = function ( string $key, int $max ) use ( $change ): string {
 			if ( ! is_string( $change[ $key ] ) || strlen( $change[ $key ] ) > $max ) {
 				throw new Setup_Error( "$key must be text of at most $max bytes." );
@@ -241,7 +267,16 @@ class Plan {
 		}
 		if ( isset( $change['add_plugins'] ) ) {
 			foreach ( $names( 'add_plugins' ) as $name ) {
-				$choices['plugins'][] = $this->resolve( $name )['name'];
+				$name = $this->resolve( $name )['name'];
+				if ( ! $by_owner && ! in_array( $name, $choices['plugins'], true ) && $this->lets_agents_in( array( $name ) ) ) {
+					throw new Setup_Error( "$name lets agents work on the finished site. Only the site owner can choose it, on the setup screen." );
+				}
+				$choices['plugins'][] = $name;
+				// An option can bring a theme, but does not replace one that was chosen.
+				$theme = array_column( $this->options(), 'theme', 'name' )[ $name ] ?? '';
+				if ( $theme && ! $choices['theme'] ) {
+					$choices['theme'] = $this->resolve( $theme, 'theme' )['name'];
+				}
 			}
 			$choices['plugins'] = array_values( array_unique( $choices['plugins'] ) );
 			if ( count( $choices['plugins'] ) > 60 ) {

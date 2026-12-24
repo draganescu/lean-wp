@@ -105,6 +105,20 @@ function add_repository( array $source, string $plugins, string $work ): void {
 	rename( glob( "$copy/*", GLOB_ONLYDIR )[0], $folder );
 }
 
+/**
+ * Asks wordpress.org where the current version of a plugin is.
+ *
+ * The blueprint runner would guess <slug>.latest-stable.zip, which some plugins, such as mcp-adapter, do not have.
+ */
+function directory_download( string $slug ): string {
+	$query = http_build_query( array( 'action' => 'plugin_information', 'request' => array( 'slug' => $slug ) ) );
+	$about = json_decode( Release::fetch( config()['directory'] . "/plugins/info/1.2/?$query" ), true );
+	if ( ! str_starts_with( $about['download_link'] ?? '', 'https://' ) ) {
+		throw new Setup_Error( "wordpress.org has no download for the plugin $slug." );
+	}
+	return $about['download_link'];
+}
+
 function remove( string $path ): void {
 	if ( is_dir( $path ) && ! is_link( $path ) ) {
 		foreach ( array_diff( scandir( $path ), array( '.', '..' ) ) as $entry ) {
@@ -187,6 +201,8 @@ try {
 			report( 18, 'Downloading ' . $plugin['source']['gitRepository'] );
 			add_repository( $plugin['source'], $plugins, $work );
 			unset( $blueprint['plugins'][ $index ] );
+		} elseif ( ! str_contains( $plugin, '://' ) ) {
+			$blueprint['plugins'][ $index ] = directory_download( $plugin );
 		}
 	}
 	if ( $planned ) {
