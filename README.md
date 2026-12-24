@@ -11,6 +11,7 @@ Every [release](https://github.com/draganescu/lean-wp/releases) has these files:
 - `lean-core.zip`: WordPress without the parts below. It unpacks to `wordpress/`, like the official download.
 - `lean-<part>.zip`: one plugin for each removed part
 - The bundled themes, Hello Dolly and Akismet, each as its own zip
+- `lean-framework.zip`: what an AI agent needs to [build an app](#build-an-app-on-it)
 - `manifest.json`: every file with its version, checksum and requirements, in the order to install them
 
 Install lean core as you would install WordPress. Then put the plugins you want in `wp-content/plugins` and activate them in the order of the manifest.
@@ -163,6 +164,16 @@ The server needs PHP 8.1 or later with SQLite, a command-line PHP that the web s
 
 `bin/package-installer.sh build/release` adds both zips to a release. `php tests/installer.php build/release` then installs a site from it, with the test in the place of the person and the agent.
 
+## Build an app on it
+
+[`framework/`](framework) is what an AI agent works with when someone asks it for an app, in place of Laravel, Next.js or code from nothing. Unpack `lean-framework.zip` from a release and tell the agent what you want. It starts with an empty app that runs.
+
+- [`AGENTS.md`](framework/AGENTS.md) has the steps, the rules with a pattern for each, and the limits.
+- [`FUNCTIONS.md`](framework/FUNCTIONS.md) is the strict table of about 100 WordPress functions that the app may call, with one way to do each thing. The tests fail if it calls another one.
+- `npm start` and `npm test` run the app on lean core in [Playground](https://wordpress.github.io/wordpress-playground/), so you only need Node 24. Playground installs WordPress through `wp-admin/install.php`, which lean core does not have, so the framework puts a small one there.
+
+`bin/package-framework.sh build/release` adds the zip to a release. `tests/framework.sh build/release` runs the empty app, and then an app made of the patterns in `AGENTS.md`.
+
 ## Make a release
 
 Run the **Release** action. It downloads the latest WordPress, checks it against the checksums of WordPress.org, cuts it, runs all checks and publishes the result. If there is already a release for that version, it is replaced once the new one is complete.
@@ -178,6 +189,7 @@ php bin/verify.php build/wordpress build/cut
 php bin/pack.php build/cut build/release
 bin/package-installer.sh build/release
 bin/package-sign-in.sh build/release
+bin/package-framework.sh build/release
 tests/run.sh build/release
 ```
 
