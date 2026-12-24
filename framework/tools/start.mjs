@@ -1,4 +1,4 @@
 import { start } from './playground.mjs';
 
-const site = await start( { port: Number( process.env.PORT || 9400 ), keep: true } );
-console.log( `The app runs at ${ site.url }. The data stays in .site/. Press Ctrl+C to stop.` );
+const site = await start( 9400 );
+console.log( `The app runs at ${ site.url } until you press Ctrl+C.` );

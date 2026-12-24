@@ -1,10 +1,14 @@
-<?php
-namespace MyApp;
-
-defined( 'ABSPATH' ) || exit;
-
-require __DIR__ . '/header.php';
-?>
-<h1><?php bloginfo( 'name' ); ?></h1>
-<?php
-require __DIR__ . '/footer.php';
+<?php defined( 'ABSPATH' ) || exit; ?>
+<!doctype html>
+<html <?php language_attributes(); ?>>
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<title><?= esc_html( get_bloginfo( 'name' ) ) ?></title>
+	<?php wp_head(); ?>
+</head>
+<body>
+	<h1><?= esc_html( get_bloginfo( 'name' ) ) ?></h1>
+	<?php wp_footer(); ?>
+</body>
+</html>

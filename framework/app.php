@@ -11,15 +11,8 @@ namespace MyApp;
 
 defined( 'ABSPATH' ) || exit;
 
-require __DIR__ . '/src/data.php';
-require __DIR__ . '/src/actions.php';
-require __DIR__ . '/src/abilities.php';
-require __DIR__ . '/src/pages.php';
+// WordPress builds its list of addresses again, with those of the app.
+register_activation_hook( __FILE__, fn() => delete_option( 'rewrite_rules' ) );
 
-register_activation_hook(
-	__FILE__,
-	function () {
-		register_data();
-		flush_rewrite_rules();
-	}
-);
+// Which view shows a page. Without one, visitors get "not found".
+add_filter( 'template_include', fn( $template ) => is_front_page() ? __DIR__ . '/views/home.php' : $template );

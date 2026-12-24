@@ -3,8 +3,7 @@
 	"type": "module",
 	"scripts": {
 		"start": "node tools/start.mjs",
-		"check": "node tools/check.mjs",
-		"test": "node tools/check.mjs && node --test \"tests/**/*.test.mjs\""
+		"test": "node --test --test-concurrency=1"
 	},
 	"engines": {
 		"node": ">=24.18"

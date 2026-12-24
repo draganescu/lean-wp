@@ -1,12 +1,10 @@
-# The functions this app may use
+# The WordPress functions this app may use
 
-`npm run check` reads these tables and fails if the app uses anything that is not in them. They hold the part of WordPress that a small app needs, and one way to do each thing.
+`npm test` reads these tables and fails if the app calls another function of WordPress. They hold what a small app needs, with one way to do each thing. The functions of PHP are free to use.
 
-If something is missing, first look for another way with what is here. If there is none, ask the person. With their yes, add a row under [Added for this app](#added-for-this-app).
+If something is missing, first look for another way with what is here. If there is none, ask the person. With their yes, add a row.
 
-## Functions
-
-### Data
+## Data
 
 Everything the app stores is a post type, its meta, a taxonomy, an option or a user.
 
@@ -15,7 +13,6 @@ Everything the app stores is a post type, its meta, a taxonomy, an option or a u
 | `register_post_type( $name, $args )` | Declare a kind of content, on `init` |
 | `register_post_meta( $type, $key, $args )` | Declare a field, with `type`, `single` and `sanitize_callback` |
 | `register_taxonomy( $name, $type, $args )` | Declare a way to group content |
-| `flush_rewrite_rules()` | Make new addresses work. Only on activation. |
 | `register_activation_hook( __FILE__, $callback )` | Run once when the app is switched on |
 | `register_deactivation_hook( __FILE__, $callback )` | Run once when the app is switched off |
 | `get_posts( $args )` | Find entries. Always set `numberposts`. |
@@ -39,7 +36,7 @@ Everything the app stores is a post type, its meta, a taxonomy, an option or a u
 | `set_transient( $name, $value, $seconds )` | Keep a value for a while |
 | `delete_transient( $name )` | Forget it |
 
-### People and permissions
+## People and permissions
 
 | Function | Use |
 | --- | --- |
@@ -50,7 +47,7 @@ Everything the app stores is a post type, its meta, a taxonomy, an option or a u
 | `get_user_meta( $id, $key, true )` | Read a field of a user |
 | `update_user_meta( $id, $key, $value )` | Save a field of a user |
 
-### Abilities
+## Abilities
 
 What the app lets agents and other programs do.
 
@@ -59,7 +56,7 @@ What the app lets agents and other programs do.
 | `wp_register_ability_category( $name, $args )` | On `wp_abilities_api_categories_init` |
 | `wp_register_ability( $name, $args )` | On `wp_abilities_api_init` |
 
-### Input
+## Input
 
 | Function | Use |
 | --- | --- |
@@ -75,7 +72,7 @@ What the app lets agents and other programs do.
 | `wp_kses_post( $html )` | HTML with only the tags that a post may have |
 | `wp_slash( $data )` | Around data for `wp_insert_post()`, `wp_update_post()` and meta |
 
-### Forms
+## Forms
 
 A form goes to `admin_url( 'admin-post.php' )` with a hidden `action`, and arrives at the hooks `admin_post_<action>` and `admin_post_nopriv_<action>`.
 
@@ -88,7 +85,7 @@ A form goes to `admin_url( 'admin-post.php' )` with a hidden `action`, and arriv
 | `wp_die( $message, $title, $args )` | Stop with a message |
 | `add_query_arg( $name, $value, $url )` | Add something to an address |
 
-### Addresses and pages
+## Addresses and pages
 
 | Function | Use |
 | --- | --- |
@@ -115,7 +112,7 @@ A form goes to `admin_url( 'admin-post.php' )` with a hidden `action`, and arriv
 | `bloginfo( $what )` | Print the `name` or `charset` of the site |
 | `get_bloginfo( $what )` | Read it |
 
-### Content on a page
+## Content on a page
 
 | Function | Use |
 | --- | --- |
@@ -125,7 +122,7 @@ A form goes to `admin_url( 'admin-post.php' )` with a hidden `action`, and arriv
 | `do_blocks( $content )` | Turn blocks into HTML |
 | `wp_trim_words( $text, $count )` | Shorten a text |
 
-### Text and dates
+## Text and dates
 
 | Function | Use |
 | --- | --- |
@@ -135,15 +132,15 @@ A form goes to `admin_url( 'admin-post.php' )` with a hidden `action`, and arriv
 | `wp_date( $format, $timestamp )` | A date in the time zone and language of the site |
 | `number_format_i18n( $number, $decimals )` | A number as people of the site write it |
 
-### Hooks and errors
+## Hooks and errors
 
 | Function | Use |
 | --- | --- |
-| `add_action( $hook, $callback )` | Only hooks from [Hooks](#hooks) |
-| `add_filter( $hook, $callback )` | Only hooks from [Hooks](#hooks) |
+| `add_action( $hook, $callback )` | Run code at a hook of WordPress |
+| `add_filter( $hook, $callback )` | Change a value at a hook of WordPress |
 | `is_wp_error( $value )` | Did it fail? |
 
-### Work outside the page
+## Work outside the page
 
 | Function | Use |
 | --- | --- |
@@ -157,9 +154,9 @@ A form goes to `admin_url( 'admin-post.php' )` with a hidden `action`, and arriv
 | `wp_remote_retrieve_body( $response )` | What it answered |
 | `wp_json_encode( $value )` | Write JSON |
 
-## Safe to print
+## Output
 
-`echo` and `<?=` take only these, text in quotes, numbers and `(int)`. Several parts can be joined with a dot.
+Every value in a view goes through one of these, or through `wp_kses_post()`.
 
 | Function | Use |
 | --- | --- |
@@ -171,61 +168,3 @@ A form goes to `admin_url( 'admin-post.php' )` with a hidden `action`, and arriv
 | `esc_attr__( $text, $domain )` | Translated text in an attribute |
 | `esc_html_e( $text, $domain )` | The same, and prints it itself |
 | `esc_attr_e( $text, $domain )` | The same, and prints it itself |
-| `wp_kses_post( $html )` | HTML from people |
-| `absint( $value )` | A number |
-| `number_format_i18n( $number )` | A number |
-| `wp_json_encode( $value )` | Data for a script, in `<script type="application/json">` |
-
-## Hooks
-
-`*` stands for a name.
-
-| Hook | Use |
-| --- | --- |
-| `init` | Declare data |
-| `after_setup_theme` | `add_theme_support()` |
-| `template_include` | Choose the view of a page |
-| `wp_enqueue_scripts` | Add styles and scripts |
-| `pre_get_posts` | Change which entries a page lists |
-| `query_vars` | Allow a new name in the address |
-| `wp_abilities_api_categories_init` | Declare ability categories |
-| `wp_abilities_api_init` | Declare abilities |
-| `admin_post_*` | A form from someone who is signed in |
-| `admin_post_nopriv_*` | A form from a visitor |
-| `save_post_*` | An entry of a type was saved |
-| `transition_post_status` | An entry was published or taken back |
-| `cron_schedules` | Add an interval for scheduled work |
-
-A hook that starts with the name of the app, such as `events_reminder`, is always allowed. Scheduled work uses one.
-
-## Classes
-
-| Class | Use |
-| --- | --- |
-| `WP_Error` | Say what went wrong |
-| `WP_Query` | Find entries, when the number of pages matters |
-| `WP_Post` | An entry |
-| `WP_Term` | A term |
-| `WP_User` | A user |
-| `DateTimeImmutable` | Work with dates |
-| `DateTimeZone` | Work with dates |
-| `DateInterval` | Work with dates |
-
-## PHP
-
-| Function | Use |
-| --- | --- |
-| `count` `max` `min` `abs` `round` `floor` `ceil` `intdiv` `array_sum` `random_int` | Numbers |
-| `trim` `ltrim` `rtrim` `strlen` `mb_strlen` `mb_substr` `mb_strtolower` `mb_strtoupper` `str_contains` `str_starts_with` `str_ends_with` `str_replace` `str_repeat` `str_pad` `explode` `implode` `sprintf` `number_format` `preg_match` `preg_split` `preg_quote` `strcmp` `strcasecmp` | Text |
-| `array_map` `array_filter` `array_reduce` `array_keys` `array_values` `array_merge` `array_slice` `array_unique` `array_column` `array_combine` `array_fill_keys` `array_flip` `array_diff` `array_diff_key` `array_intersect` `array_intersect_key` `array_key_exists` `array_key_first` `array_key_last` `array_search` `array_reverse` `array_push` `array_pop` `array_shift` `array_unshift` `array_chunk` `array_is_list` `in_array` `range` `compact` `sort` `rsort` `usort` `uasort` `uksort` `ksort` `asort` `arsort` | Lists |
-| `is_array` `is_string` `is_int` `is_numeric` `is_bool` | What is it? |
-| `time` `strtotime` `gmdate` `checkdate` | Dates, always in UTC. `wp_date()` shows them. |
-| `json_decode` | Read JSON |
-| `defined` | The first line of each file |
-
-## Added for this app
-
-Only with the yes of the person.
-
-| Function | Use |
-| --- | --- |

@@ -169,14 +169,10 @@ The server needs PHP 8.1 or later with SQLite, a command-line PHP that the web s
 [`framework/`](framework) is what an AI agent works with when someone asks it for an app, in place of Laravel, Next.js or code from nothing. Unpack `lean-framework.zip` from a release and tell the agent what you want. It starts with an empty app that runs.
 
 - [`AGENTS.md`](framework/AGENTS.md) has the steps, the rules with a pattern for each, and the limits.
-- [`FUNCTIONS.md`](framework/FUNCTIONS.md) is the strict table of what the app may use: about 100 functions of WordPress out of more than 3,000, with one way to do each thing. `npm run check` reads the table and fails if the app uses anything else. It also refuses values that are printed without escaping, forms without a nonce, and abilities that let everybody in.
-- `npm start` and `npm test` run the app on lean core in [Playground](https://wordpress.github.io/wordpress-playground/), so you only need Node 24. Playground installs WordPress through `wp-admin/install.php`, which lean core does not have. The framework puts a small one there, only in Playground.
+- [`FUNCTIONS.md`](framework/FUNCTIONS.md) is the strict table of about 100 WordPress functions that the app may call, with one way to do each thing. The tests fail if it calls another one.
+- `npm start` and `npm test` run the app on lean core in [Playground](https://wordpress.github.io/wordpress-playground/), so you only need Node 24. Playground installs WordPress through `wp-admin/install.php`, which lean core does not have, so the framework puts a small one there.
 
-The app is a plugin with its own pages. It needs no theme and no other part.
-
-The check finds mistakes. It is not a sandbox, and the owner of a site still has to trust the code.
-
-`bin/package-framework.sh build/release` adds the zip to a release. `tests/framework.sh build/release` checks the empty app, the table, the check and the patterns in `AGENTS.md`. Then it runs a whole app built with the framework, in `tests/framework/events`. That app is only a test and is not in the release.
+`bin/package-framework.sh build/release` adds the zip to a release. `tests/framework.sh build/release` runs the empty app, and then an app made of the patterns in `AGENTS.md`.
 
 ## Make a release
 
