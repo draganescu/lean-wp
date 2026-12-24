@@ -2,6 +2,7 @@
 	"core": [
 		"wp-admin/admin-ajax.php",
 		"wp-admin/admin-post.php",
+		"wp-admin/index.php",
 		"wp-admin/includes/",
 		"wp-admin/includes/class-wp-privacy-data-export-requests-list-table.php",
 		"wp-admin/includes/class-wp-privacy-data-removal-requests-list-table.php",
@@ -16,6 +17,13 @@
 		"wp-includes/rest-api/endpoints/class-wp-rest-controller.php"
 	],
 	"parts": {
+		"ajax-actions": {
+			"title": "Actions of the block editor and the media library",
+			"paths": [
+				"wp-admin/includes/ajax-actions.php",
+				"wp-admin/includes/image-edit.php"
+			]
+		},
 		"akismet": {
 			"title": "Akismet",
 			"optional": true,
@@ -43,6 +51,7 @@
 		"classic-admin": {
 			"title": "Classic Admin",
 			"requires": [
+				"ajax-actions",
 				"block-themes",
 				"classic-editor",
 				"classic-themes",
@@ -53,14 +62,12 @@
 			],
 			"paths": [
 				"wp-admin/",
-				"wp-admin/includes/ajax-actions.php",
 				"wp-admin/includes/class-wp-*-list-table.php",
 				"wp-admin/includes/class-wp-community-events.php",
 				"wp-admin/includes/continents-cities.php",
 				"wp-admin/includes/credits.php",
 				"wp-admin/includes/dashboard.php",
 				"wp-admin/includes/edit-tag-messages.php",
-				"wp-admin/includes/image-edit.php",
 				"wp-admin/includes/menu.php",
 				"wp-admin/includes/meta-boxes.php",
 				"wp-admin/includes/revision.php",

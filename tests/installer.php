@@ -115,6 +115,13 @@ $back = agent( 'blueprint_update', array( 'add_plugins' => array( $repository ) 
 check( 'code that was taken out needs a new approval', array( $repository ) === $back['waiting_for_owner'], $back );
 agent( 'blueprint_update', array( 'remove_plugins' => array( $repository ) ) );
 
+$admin = agent( 'blueprint_update', array( 'add_plugins' => array( 'https://github.com/draganescu/wordpress-for-writers' ) ) );
+$names = array_column( $admin['plugins'] ?? array(), 'name' );
+check( 'another admin brings the parts that it needs', in_array( 'wordpress-for-writers', $names, true ) && in_array( 'lean-local-sign-in', $names, true ) && ! in_array( 'lean-classic-admin', $names, true ), $admin );
+check( 'and waits for the owner', array( 'wordpress-for-writers' ) === ( $admin['waiting_for_owner'] ?? null ), $admin );
+agent( 'blueprint_update', array( 'remove_plugins' => array( 'wordpress-for-writers' ) ) );
+check( 'an agent finds the admins', array( 'wordpress-for-writers', 'lean-classic-admin' ) === array_values( array_intersect( array( 'wordpress-for-writers', 'lean-classic-admin' ), array_column( agent( 'catalog_search' )['parts'] ?? array(), 'name' ) ) ) );
+
 echo "== A run that fails\n";
 $broken = preg_replace( "~('sqlite' *=> *')[^']+~", "\\1$local/missing.zip", $config );
 file_put_contents( "$site/lean-setup/config.php", $broken );

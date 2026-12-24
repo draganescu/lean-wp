@@ -31,7 +31,7 @@ class Tools {
 			array(
 				'name'        => 'catalog_search',
 				'title'       => 'Search the catalog',
-				'description' => 'Finds plugins or themes to install. Without a query it lists the optional WordPress parts of this release. With a query it also searches the wordpress.org directory. Use the returned names in blueprint_update.',
+				'description' => 'Finds plugins or themes to install. Without a query it lists the optional WordPress parts of this release and the other admins. With a query it also searches the wordpress.org directory. Use the returned names in blueprint_update.',
 				'inputSchema' => array(
 					'type'                 => 'object',
 					'properties'           => array(
@@ -87,7 +87,7 @@ class Tools {
 		return 'This server sets up a new WordPress site. WordPress is not installed yet. '
 			. 'Ask the person what the site is for, build the blueprint with blueprint_update, show it to them, and call blueprint_run when they agree. '
 			. 'This WordPress starts very small: no admin, no theme, no REST API and no sign-in page. Each is an optional part that catalog_search lists. '
-			. 'Someone who wants to manage the site in a browser needs lean-classic-admin. Most plugins from wordpress.org expect lean-classic-admin, which brings lean-rest-api. '
+			. 'Someone who wants to manage the site in a browser needs an admin. lean-classic-admin does everything. wordpress-for-writers is only for writing posts, and the owner has to approve it. Most plugins from wordpress.org expect lean-classic-admin, which brings lean-rest-api. '
 			. 'Without a theme the site has no public pages. '
 			. 'The person approves code from GitHub, switches on agent access and becomes the owner on the setup screen, the page where they copied this address. You cannot do those for them.';
 	}
@@ -146,8 +146,13 @@ class Tools {
 		$query = is_string( $arguments['query'] ?? '' ) ? trim( $arguments['query'] ?? '' ) : '';
 		$type  = 'theme' === ( $arguments['type'] ?? '' ) ? 'theme' : 'plugin';
 		$parts = array();
+		foreach ( 'plugin' === $type ? config()['admins'] : array() as $name => $admin ) {
+			if ( isset( $admin['source'] ) && ( '' === $query || self::matches( $query, "$name $admin[title] admin" ) ) ) {
+				$parts[] = array( 'name' => $name, 'title' => $admin['title'], 'requires' => $admin['requires'] );
+			}
+		}
 		foreach ( $this->plan->release->manifest()['parts'] as $name => $part ) {
-			if ( $part['type'] === $type && ( '' === $query || preg_match( '/' . str_replace( ' ', '|', preg_quote( $query, '/' ) ) . '/i', "$name $part[title]" ) ) ) {
+			if ( $part['type'] === $type && ( '' === $query || self::matches( $query, "$name $part[title]" ) ) ) {
 				$parts[] = array( 'name' => $name, 'title' => $part['title'], 'requires' => $part['requires'] );
 			}
 		}
@@ -184,6 +189,11 @@ class Tools {
 			'results'   => $results,
 		);
 		return $out;
+	}
+
+	/** Whether one of the words is in the text. */
+	private static function matches( string $words, string $text ): bool {
+		return (bool) preg_match( '/' . str_replace( ' ', '|', preg_quote( $words, '/' ) ) . '/i', $text );
 	}
 
 	public function blueprint(): array {
