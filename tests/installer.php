@@ -145,6 +145,11 @@ $choices = array_column( agent( 'catalog_search' )['choices'] ?? array(), null, 
 check( 'an agent finds the choices of the catalog', ! array_diff( array( 'lean-classic-admin', 'wordpress-for-writers', 'agent' ), array_keys( $choices ) ), $choices );
 check( 'only the owner can choose an agent as the admin', true === ( $choices['agent']['owner_only'] ?? null ) && isset( agent( 'blueprint_update', array( 'add_plugins' => array( 'agent' ) ) )['error'] ), $choices );
 
+check( 'a plan without an admin has a warning', '' !== ( agent( 'blueprint_get' )['warning'] ?? '' ) );
+$normal = agent( 'blueprint_update', array( 'add_plugins' => array( 'todays-wordpress' ) ) );
+check( 'one choice gives a normal WordPress', '' === ( $normal['warning'] ?? null ) && isset( $normal['blueprint']['activeTheme'] ) && in_array( 'lean-xml-rpc', array_column( $normal['plugins'], 'name' ), true ), $normal );
+agent( 'blueprint_update', array( 'theme' => '', 'remove_plugins' => array( 'todays-wordpress' ) ) );
+
 echo "== A run that fails\n";
 $broken = preg_replace( "~('sqlite' *=> *')[^']+~", "\\1$local/missing.zip", $config );
 file_put_contents( "$site/lean-setup/config.php", $broken );

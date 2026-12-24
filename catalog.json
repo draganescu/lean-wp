@@ -2,9 +2,30 @@
 	"format": 1,
 	"groups": [
 		{
+			"name": "start",
+			"title": "All in one",
+			"about": "The short way to a complete site. You can still change the rest.",
+			"options": [
+				{
+					"name": "todays-wordpress",
+					"title": "WordPress as you know it",
+					"about": "Everything that a normal WordPress site has: Classic Admin, sign-in, the block editor, the default theme, and support for all plugins and themes. It stores its data in SQLite, and does not update WordPress itself yet.",
+					"theme": "ipsum",
+					"requires": [
+						"lean-classic-admin",
+						"lean-comment-form",
+						"lean-link-export",
+						"lean-post-by-email",
+						"lean-trackbacks",
+						"lean-xml-rpc"
+					]
+				}
+			]
+		},
+		{
 			"name": "admin",
 			"title": "Admin",
-			"about": "How you manage the site. Choose one, several or none.",
+			"about": "How you manage the site. Choose at least one.",
 			"options": [
 				{
 					"name": "lean-classic-admin",
@@ -31,6 +52,7 @@
 					"title": "AI agent",
 					"about": "An agent that you connect works on the site with your rights as the owner. It can read, create, change and delete posts, pages, media, categories, tags and users, change the main settings, and install plugins from GitHub. Setup installs the MCP Adapter and the WordPress AI plugin with all abilities on. The abilities that write text or make images also need an AI provider, which you connect in Classic Admin.",
 					"requires": [
+						"lean-local-sign-in",
 						"lean-rest-api",
 						"lean-github-plugins",
 						"wordpress.org:mcp-adapter",

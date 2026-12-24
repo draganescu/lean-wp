@@ -142,6 +142,29 @@ class Plan {
 		return $this->plugins( $state['choices']['plugins'], $state['choices']['theme'] );
 	}
 
+	/** Why nobody could manage the finished site, or nothing if somebody can. */
+	public function warning( array $state ): string {
+		$admins = array();
+		foreach ( $this->release->manifest()['groups'] as $group ) {
+			if ( 'admin' === $group['name'] ) {
+				$admins = array_column( $group['options'], 'name' );
+			}
+		}
+		$planned = array_merge( $state['choices']['plugins'], array_column( $this->planned( $state ), 'name' ) );
+		$screens = array_filter( array_intersect( $admins, $planned ), fn( $name ) => ! $this->lets_agents_in( array( $name ) ) );
+		if ( $screens ) {
+			return '';
+		}
+		if ( ! $this->lets_agents_in( $planned ) ) {
+			return 'The plan has no admin. Nobody can manage the finished site in a browser or through an agent, only with WP-CLI on the server.';
+		}
+		// WordPress gives out application passwords only then.
+		if ( ! str_starts_with( $state['site_url'], 'https:' ) && 'local' !== getenv( 'WP_ENVIRONMENT_TYPE' ) ) {
+			return 'The plan has only an agent as the admin, but this site does not use HTTPS. An agent can sign in only over HTTPS, so nobody could manage the finished site. Add another admin, or open setup over HTTPS.';
+		}
+		return '';
+	}
+
 	/** Code from GitHub that the owner has not approved yet. */
 	public function waiting( array $state ): array {
 		$names = array_column( array_filter( $this->planned( $state ), fn( $plugin ) => 'github' === $plugin['from'] ), 'name' );
@@ -249,6 +272,11 @@ class Plan {
 					throw new Setup_Error( "$name lets agents work on the finished site. Only the site owner can choose it, on the setup screen." );
 				}
 				$choices['plugins'][] = $name;
+				// An option can bring a theme, but does not replace one that was chosen.
+				$theme = array_column( $this->options(), 'theme', 'name' )[ $name ] ?? '';
+				if ( $theme && ! $choices['theme'] ) {
+					$choices['theme'] = $this->resolve( $theme, 'theme' )['name'];
+				}
 			}
 			$choices['plugins'] = array_values( array_unique( $choices['plugins'] ) );
 			if ( count( $choices['plugins'] ) > 60 ) {

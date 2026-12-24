@@ -56,13 +56,14 @@ input, select { font: inherit; width: 100%; min-height: 40px; padding: 0 12px; b
 .switch i::after { content: ""; width: 12px; height: 12px; border-radius: 50%; background: var(--text); }
 .switch[aria-checked="true"] i { background: var(--brand); border-color: var(--brand); justify-content: flex-end; }
 .switch[aria-checked="true"] i::after { background: #fff; }
+.switch:disabled { background: transparent; opacity: .5; }
 progress { width: 100%; height: 6px; appearance: none; border: 0; border-radius: 3px; background: #e8e8e8; overflow: hidden; }
 progress::-webkit-progress-bar { background: #e8e8e8; }
 progress::-webkit-progress-value { background: var(--brand); }
 progress::-moz-progress-bar { background: var(--brand); }
 ol { margin: 0; padding-left: 28px; }
 ul { list-style: none; margin: 0; padding: 0; }
-#plugins { margin-top: 10px; }
+#plugins, #needed, #needed-list { margin-top: 10px; }
 .unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 [tabindex="-1"]:focus { outline: 0; }
 li + li { margin-top: 8px; }
@@ -94,8 +95,8 @@ summary { cursor: pointer; font-weight: 600; }
 
 	<section id="planning" hidden>
 		<div>
-			<h1 tabindex="-1">Tell your agent what the site is for</h1>
-			<p class="lead">Any AI agent that speaks MCP can plan this site with you. Nothing is installed until one of you starts it.</p>
+			<h1 tabindex="-1">Plan your site</h1>
+			<p class="lead">Let your AI agent plan it with you, or choose everything yourself below. Nothing is installed until one of you starts it.</p>
 		</div>
 		<div id="problems" class="notice bad" hidden></div>
 		<div id="failed" class="notice bad" hidden></div>
@@ -134,6 +135,7 @@ summary { cursor: pointer; font-weight: 600; }
 			<div>
 				<span class="label" id="plugins-label" tabindex="-1">Plugins and parts</span>
 				<ul id="plugins" aria-labelledby="plugins-label"></ul>
+				<details id="needed"><summary></summary><ul id="needed-list"></ul></details>
 			</div>
 			<div class="stack">
 				<form id="search" class="field">
@@ -148,6 +150,7 @@ summary { cursor: pointer; font-weight: 600; }
 				<p><button class="plain" id="download">Download blueprint.json</button></p>
 			</details>
 		</div>
+		<div id="warning" class="notice warn" aria-live="polite" hidden></div>
 		<div class="actions"><button class="primary" id="run">Install this site</button><span class="soft" id="run-note"></span></div>
 		<details>
 			<summary>Continue in another browser</summary>
@@ -318,8 +321,10 @@ summary { cursor: pointer; font-weight: 600; }
 			list.setAttribute( 'aria-labelledby', `group-${ group.name }` );
 			list.append( ...group.options.map( ( option ) => {
 				const id = `choice-${ option.name }`;
-				const on = state.choices.plugins.includes( option.name );
+				const planned = state.plugins.find( ( plugin ) => plugin.name === option.name );
+				const on = !! planned || state.choices.plugins.includes( option.name );
 				const button = make( 'button', { id, type: 'button', className: 'switch', onclick: () => change( { [ on ? 'remove_plugins' : 'add_plugins' ]: [ option.name ] } ) }, make( 'i' ) );
+				button.disabled = !! planned?.required_by;
 				button.setAttribute( 'role', 'switch' );
 				button.setAttribute( 'aria-checked', on );
 				button.setAttribute( 'aria-labelledby', `${ id }-title` );
@@ -332,7 +337,7 @@ summary { cursor: pointer; font-weight: 600; }
 			$( used )?.focus();
 		}
 
-		$( 'plugins' ).replaceChildren( ...state.plugins.map( ( plugin ) => {
+		const rows = ( plugins ) => plugins.map( ( plugin ) => {
 			const about = plugin.required_by ? `Needed by ${ plugin.required_by }` : { release: 'Part of WordPress', github: 'From GitHub', 'wordpress.org': 'From wordpress.org' }[ plugin.from ];
 			const row = make( 'li', { className: 'row' }, make( 'div', {}, make( 'strong', { textContent: plugin.title } ), make( 'span', { className: 'soft', textContent: about } ) ) );
 			if ( state.choices.plugins.includes( plugin.name ) ) {
@@ -341,9 +346,14 @@ summary { cursor: pointer; font-weight: 600; }
 				row.append( remove );
 			}
 			return row;
-		} ) );
+		} );
+		const needed = state.plugins.filter( ( plugin ) => plugin.required_by );
+		$( 'plugins' ).replaceChildren( ...rows( state.plugins.filter( ( plugin ) => ! plugin.required_by ) ) );
+		$( 'needed-list' ).replaceChildren( ...rows( needed ) );
+		$( 'needed' ).hidden = ! needed.length;
+		$( 'needed' ).firstElementChild.textContent = `${ needed.length } more that your choices need`;
 		if ( ! state.plugins.length ) {
-			$( 'plugins' ).append( make( 'li', { className: 'soft', textContent: 'None. The site will be WordPress without an admin.' } ) );
+			$( 'plugins' ).append( make( 'li', { className: 'soft', textContent: 'None yet.' } ) );
 		}
 
 		$( 'approvals' ).replaceChildren( ...state.waiting_for_owner.map( ( name ) =>
@@ -355,6 +365,9 @@ summary { cursor: pointer; font-weight: 600; }
 		$( 'approvals' ).hidden = ! state.waiting_for_owner.length;
 		$( 'blueprint' ).textContent = JSON.stringify( state.blueprint, null, 2 );
 		$( 'run' ).disabled = !! ( state.waiting_for_owner.length || state.server.problems.length );
+		$( 'run' ).textContent = state.warning ? 'Install it anyway' : 'Install this site';
+		$( 'warning' ).hidden = ! state.warning;
+		$( 'warning' ).textContent = state.warning;
 		$( 'run-note' ).textContent = state.waiting_for_owner.length ? 'Approve or remove the code from GitHub first.' : '';
 	};
 

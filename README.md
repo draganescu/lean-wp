@@ -133,11 +133,16 @@ The file has groups, and each group has options:
 | `title`, `about` | What the person and the agent read |
 | `requires` | What to install: parts of the release, `wordpress.org:<slug>`, or addresses on GitHub. Not needed if `name` is a part. |
 | `source`, `repository` | The zip and the repository of a plugin on GitHub that is the option itself |
+| `theme` | A theme to start with, unless another one is chosen |
 | `site_options` | Options of WordPress to set after the plugins started. |
 
 - `start_with` lists the parts that a new setup starts with.
 - An option is not shown if it requires a part that the release does not have.
 - The catalog cannot skip an approval. The person still approves code from GitHub, and still has to choose anything that installs the MCP Adapter.
+
+The **WordPress as you know it** option is a normal single site: Classic Admin with every part that is not for networks, and the default theme. Akismet and Hello Dolly are not in it.
+
+Setup warns the person and the agent if the plan has no option of the `admin` group, or only an agent on a site without HTTPS, because then nobody could manage the finished site.
 
 The **AI agent** option is an admin without screens. It installs the [MCP Adapter](https://wordpress.org/plugins/mcp-adapter/) and the [AI plugin](https://wordpress.org/plugins/ai/), and switches on every feature of the AI plugin that has abilities. The abilities that generate text, images or speech work only after an AI provider is connected, which needs `lean-classic-admin`. Automatic checks of comments from guests stay off.
 
