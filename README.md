@@ -11,7 +11,7 @@ Every [release](https://github.com/draganescu/lean-wp/releases) has these files:
 - `lean-core.zip`: WordPress without the parts below. It unpacks to `wordpress/`, like the official download.
 - `lean-<part>.zip`: one plugin for each removed part
 - The bundled themes, Hello Dolly and Akismet, each as its own zip
-- `lean-app-starter.zip`: a small app to [build your own from](#build-an-app-on-it)
+- `lean-framework.zip`: what an AI agent needs to [build an app](#build-an-app-on-it)
 - `manifest.json`: every file with its version, checksum and requirements, in the order to install them
 
 Install lean core as you would install WordPress. Then put the plugins you want in `wp-content/plugins` and activate them in the order of the manifest.
@@ -166,17 +166,17 @@ The server needs PHP 8.1 or later with SQLite, a command-line PHP that the web s
 
 ## Build an app on it
 
-[`app-starter/`](app-starter) is what an AI agent starts from when someone asks it for an app: a shop window, a club directory, a course. It is a small finished app in which visitors book events, with its tests. Unpack `lean-app-starter.zip` from a release and tell the agent what you want.
+[`framework/`](framework) is what an AI agent works with when someone asks it for an app, in place of Laravel, Next.js or code from nothing. Unpack `lean-framework.zip` from a release and tell the agent what you want. It starts with an empty app that runs.
 
-- [`AGENTS.md`](app-starter/AGENTS.md) has the steps, the rules and the limits.
-- [`FUNCTIONS.md`](app-starter/FUNCTIONS.md) is the strict table of what the app may use: about 100 functions of WordPress out of more than 3,000, with one way to do each thing. `npm run check` reads the table and fails if the app uses anything else. It also refuses values that are printed without escaping, forms without a nonce, and abilities that let everybody in.
-- `npm start` and `npm test` run the app on lean core in [Playground](https://wordpress.github.io/wordpress-playground/), so you only need Node 24. Playground installs WordPress through `wp-admin/install.php`, which lean core does not have. The starter puts a small one there, only in Playground.
+- [`AGENTS.md`](framework/AGENTS.md) has the steps, the rules with a pattern for each, and the limits.
+- [`FUNCTIONS.md`](framework/FUNCTIONS.md) is the strict table of what the app may use: about 100 functions of WordPress out of more than 3,000, with one way to do each thing. `npm run check` reads the table and fails if the app uses anything else. It also refuses values that are printed without escaping, forms without a nonce, and abilities that let everybody in.
+- `npm start` and `npm test` run the app on lean core in [Playground](https://wordpress.github.io/wordpress-playground/), so you only need Node 24. Playground installs WordPress through `wp-admin/install.php`, which lean core does not have. The framework puts a small one there, only in Playground.
 
 The app is a plugin with its own pages. It needs no theme and no other part.
 
 The check finds mistakes. It is not a sandbox, and the owner of a site still has to trust the code.
 
-`bin/package-app-starter.sh build/release` adds the zip to a release. `tests/app-starter.sh build/release` checks that lean core has everything in the table, that the check finds what it should, and that the app works.
+`bin/package-framework.sh build/release` adds the zip to a release. `tests/framework.sh build/release` checks the empty app, the table, the check and the patterns in `AGENTS.md`. Then it runs a whole app built with the framework, in `tests/framework/events`. That app is only a test and is not in the release.
 
 ## Make a release
 
@@ -193,7 +193,7 @@ php bin/verify.php build/wordpress build/cut
 php bin/pack.php build/cut build/release
 bin/package-installer.sh build/release
 bin/package-sign-in.sh build/release
-bin/package-app-starter.sh build/release
+bin/package-framework.sh build/release
 tests/run.sh build/release
 ```
 

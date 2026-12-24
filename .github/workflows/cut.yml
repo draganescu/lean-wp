@@ -29,7 +29,7 @@ jobs:
       - run: php bin/pack.php build/cut build/release
       - run: bin/package-installer.sh build/release
       - run: bin/package-sign-in.sh build/release
-      - run: bin/package-app-starter.sh build/release
+      - run: bin/package-framework.sh build/release
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release
@@ -57,9 +57,9 @@ jobs:
           - name: Sign-in with WordPress.com and OAuth
             mcp: true
             run: tests/run.sh build/release lean-oauth lean-wpcom-sign-in
-          - name: The app starter
+          - name: The app framework
             node: true
-            run: tests/app-starter.sh build/release
+            run: tests/framework.sh build/release
           - name: Each plugin alone
             run: tests/each.sh build/release alone
           - name: Everything but one plugin

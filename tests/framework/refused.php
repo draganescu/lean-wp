@@ -3,7 +3,7 @@
  * The check has to refuse each line that ends in "Refused", and nothing else.
  */
 
-namespace Events;
+namespace MyApp;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -43,12 +43,12 @@ function mistakes( $value, $other ) {
 
 	echo 'text', 5, (int) $value, esc_html( $value ) . ' ' . absint( $value );
 	echo wp_kses_post( wpautop( trim( $value ) ) );
-	add_action( 'events_reminder', mistakes( ... ) );
-	add_action( 'save_post_events_event', fn() => 1 );
+	add_action( 'myapp_reminder', mistakes( ... ) );
+	add_action( 'save_post_myapp_event', fn() => 1 );
 	usort( $other, fn( $a, $b ) => $a <=> $b );
 	$name = sanitize_text_field( wp_unslash( $_GET['name'] ?? '' ) );
 	if ( isset( $_GET['name'] ) ) {
 		$value->anything( 'system' );
 	}
-	return new \WP_Error( 'events_mistake', "Not $name" );
+	return new \WP_Error( 'myapp_mistake', "Not $name" );
 }

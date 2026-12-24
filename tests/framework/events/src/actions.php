@@ -77,7 +77,7 @@ function seats_left( int $event_id ): int {
 }
 
 /**
- * Two people who book the last seat at the same moment can both get it. See "Limits" in AGENTS.md.
+ * Two people who book the last seat at the same moment can both get it. See "Limits" in AGENTS.md of the framework.
  *
  * @return int|WP_Error The ID of the booking.
  */
