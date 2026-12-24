@@ -193,6 +193,7 @@ summary { cursor: pointer; font-weight: 600; }
 
 	<section id="done" hidden>
 		<div><h1 tabindex="-1">Who owns this site?</h1><p class="lead">WordPress is installed. Sign in as its owner to finish. After that, the setup address and the setup link stop working.</p></div>
+		<div id="claim-problem" class="notice bad" role="alert" hidden>The sign-in did not finish. Try again, or use a password.</div>
 		<form id="claim" class="card">
 			<div class="stack">
 				<div class="field"><label for="email">Email address</label><input id="email" type="email" autocomplete="email" required><span class="soft">The site sends its notices there.</span></div>
@@ -324,9 +325,7 @@ summary { cursor: pointer; font-weight: 600; }
 		const { links } = state.claim;
 		// Without a password there would be no way on if the other service does not work.
 		const password = state.claim.password || ! links.length || problem;
-		if ( problem ) {
-			fail( 'The sign-in did not finish. Try again, or use a password.' );
-		}
+		$( 'claim-problem' ).hidden = ! problem;
 		$( 'claim-links' ).hidden = ! links.length;
 		$( 'claim-links' ).replaceChildren( ...links.map( ( link ) => make( 'div', {}, make( 'button', {
 			type: 'button',
