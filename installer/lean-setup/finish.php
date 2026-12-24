@@ -1,7 +1,7 @@
 <?php
 /**
  * Checks a site after its blueprint ran and prepares it for its owner.
- * Usage: php finish.php <site>, with {"root", "theme"} on standard input.
+ * Usage: php finish.php <site>, with {"root", "theme", "plugins"} on standard input.
  */
 
 if ( 'cli' !== PHP_SAPI ) {
@@ -22,6 +22,9 @@ foreach ( get_plugins() as $file => $plugin ) {
 	$folders[ strtok( $file, '/' ) ][ $file ] = $plugin['Name'];
 }
 unset( $folders['sqlite-database-integration'] );
+if ( count( $folders ) < $data['plugins'] ) {
+	$problems[] = 'Only ' . count( $folders ) . " of $data[plugins] plugins were installed. Two may use the same folder, or a download holds no plugin.";
+}
 foreach ( $folders as $files ) {
 	// One download can hold several plugins. One of them has to work.
 	$reasons = array();
