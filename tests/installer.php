@@ -150,6 +150,12 @@ $normal = agent( 'blueprint_update', array( 'add_plugins' => array( 'todays-word
 check( 'one choice gives a normal WordPress', '' === ( $normal['warning'] ?? null ) && isset( $normal['blueprint']['activeTheme'] ) && in_array( 'lean-xml-rpc', array_column( $normal['plugins'], 'name' ), true ), $normal );
 agent( 'blueprint_update', array( 'theme' => '', 'remove_plugins' => array( 'todays-wordpress' ) ) );
 
+$both = agent( 'blueprint_update', array( 'add_plugins' => array( 'local-sign-in', 'wordpress-com' ) ) );
+check( 'local sign-in keeps passwords next to WordPress.com', str_contains( json_encode( $both['blueprint'] ?? null ), 'lean_password_sign_in' ), $both );
+$only = agent( 'blueprint_update', array( 'remove_plugins' => array( 'local-sign-in' ) ) );
+check( 'WordPress.com alone does not', isset( $only['blueprint'] ) && ! str_contains( json_encode( $only['blueprint'] ), 'lean_password_sign_in' ), $only );
+agent( 'blueprint_update', array( 'remove_plugins' => array( 'wordpress-com' ) ) );
+
 echo "== A run that fails\n";
 $broken = preg_replace( "~('sqlite' *=> *')[^']+~", "\\1$local/missing.zip", $config );
 file_put_contents( "$site/lean-setup/config.php", $broken );
@@ -188,6 +194,7 @@ check( 'the browser can find out which addresses work', 204 === request( "{$url}
 $claim = owner( 'claim', array( 'email' => 'owner@example.com', 'username' => 'owner', 'password' => 'a long test password', 'well_known' => true ) );
 check( 'the owner claims the site', 200 === $claim[0], $claim );
 check( 'an agent needs no password with OAuth', true === ( $claim[1]['agent']['oauth'] ?? null ) && '' === $claim[1]['agent']['password'], $claim );
+check( 'connecting WordPress.com ends password sign-in', str_contains( $claim[1]['next'][0]['text'] ?? '', 'nobody can sign in here with a password' ), $claim );
 check( 'the next step is to connect WordPress.com', str_contains( $claim[1]['next'][0]['url'] ?? '', 'lean_wpcom_account' ) && 302 === request( $claim[1]['next'][0]['url'] )[0], $claim );
 check( 'setup has removed itself', ! file_exists( "$site/lean-setup" ) );
 check( 'the setup address is dead', null === request( $mcp, $list )[1] );

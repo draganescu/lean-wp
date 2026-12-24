@@ -101,6 +101,7 @@ file_put_contents(
 		}
 		return $answer( array( 'error' => 'not_found' ), 404 );
 	}, 20, 3 );
+	add_filter( 'pre_wp_mail', static fn( $sent, $mail ) => update_option( 'last_mail', $mail['message'] ) || true, 10, 2 );
 	PHP
 );
 
@@ -122,7 +123,8 @@ $other    = wp_insert_user( array( 'user_login' => 'oauth-other', 'user_pass' =>
 $login    = array( 'log' => 'oauth-owner', 'pwd' => $password, 'wp-submit' => 'Log In' );
 $signed   = fn( string $jar ) => (bool) preg_grep( '/^wordpress_logged_in_/', array_keys( $GLOBALS['cookies'][ $jar ] ?? array() ) );
 
-echo "WordPress.com sign-in\n";
+echo "WordPress.com next to local sign-in\n";
+update_option( 'lean_password_sign_in', 1 );
 $page = send( '/wp-login.php', null, array(), 'one' );
 check( 'the sign-in page offers both ways', str_contains( $page['body'], 'Continue with WordPress.com' ) && str_contains( $page['body'], 'name="pwd"' ), $page );
 
@@ -165,7 +167,47 @@ send( '/wp-login.php', $login, array(), 'down' );
 check( 'without WordPress.com, the password still works', str_contains( $page['body'], 'sign in with your password' ) && $signed( 'down' ), $page );
 delete_option( 'wpcom_down' );
 
-echo "Local OAuth\n";
+echo "WordPress.com only\n";
+delete_option( 'lean_password_sign_in' );
+$page = send( '/wp-login.php', null, array(), 'only' );
+check( 'the sign-in page has no password form', str_contains( $page['body'], 'Continue with WordPress.com' ) && ! str_contains( $page['body'], 'name="pwd"' ), $page );
+$page = send( '/wp-login.php', $login, array(), 'only' );
+send( '/wp-login.php', array( 'log' => 'oauth-owner@example.com' ) + $login, array(), 'only' );
+check( 'the right password does not work', ! $signed( 'only' ) && str_contains( $page['body'], 'does not take passwords' ), $page );
+wp_cache_flush();
+check( 'nor anywhere else in WordPress', is_wp_error( wp_authenticate( 'oauth-owner', $password ) ) );
+$program = WP_Application_Passwords::create_new_application_password( $owner, array( 'name' => 'check' ) )[0];
+check( 'an application password still does', 200 === send( rest_url( 'wp/v2/users/me' ), null, array( 'Authorization: Basic ' . base64_encode( "oauth-owner:$program" ) ) )['status'] );
+$page = send( send( visit_wpcom( 'only', 504 ), null, array(), 'only' )['to'], null, array(), 'only' );
+check( 'an unknown account does not get in, and hears about the link', ! $signed( 'only' ) && str_contains( $page['body'], 'get a link by email' ) && ! str_contains( $page['body'], 'name="pwd"' ), $page );
+
+$sent = send( '/wp-login.php?action=lostpassword', array( 'user_login' => 'oauth-other' ), array(), 'mail' );
+wp_cache_flush();
+preg_match( '~http\S+action=rp\S+~', (string) get_option( 'last_mail' ), $link );
+check( 'a user gets a link by email', str_contains( $sent['to'], 'checkemail=confirm' ) && isset( $link[0] ), array( $sent, get_option( 'last_mail' ) ) );
+$rp   = send( $link[0] ?? '/', null, array(), 'mail' )['to'];
+$rp   = str_starts_with( $rp, '/' ) ? $rp : '/?' . $rp;
+$page = send( $rp, null, array(), 'mail' );
+check( 'the link does not ask for a password', isset( fields( $page['body'] )['lean_wpcom_invite'] ) && ! str_contains( $page['body'], 'name="pass1"' ), $page );
+$key = query( $link[0] ?? '' )['key'] ?? '';
+send( $rp, array( 'pass1' => 'another password', 'pass2' => 'another password', 'rp_key' => $key ), array(), 'mail' );
+wp_cache_flush();
+check( 'nor sets one', wp_check_password( $password, get_userdata( $other )->user_pass, $other ) );
+$page = send( $rp, null, array(), 'mail' );
+check( 'the link works only in the browser that opened it', 403 === send( '/wp-login.php?action=lean_wpcom', fields( $page['body'] ), array(), 'thief' )['status'] );
+$took = send( visit_wpcom( 'mail', 501, fields( $page['body'] ) ), null, array(), 'mail' );
+check( 'it cannot take the account of another user', str_contains( $took['to'], 'lean_wpcom=taken' ) && ! $signed( 'mail' ), $took );
+$page = send( $rp, null, array(), 'mail' );
+send( visit_wpcom( 'mail', 504, fields( $page['body'] ) ), null, array(), 'mail' );
+check( 'it connects the account and signs the user in', $signed( 'mail' ) && '504' === connected_to( $other ) );
+send( $link[0] ?? '/', null, array(), 'again' );
+check( 'it works once', str_contains( send( $rp, null, array(), 'again' )['to'], 'error=' ) );
+
+delete_user_meta( $owner, 'lean_wpcom_id' );
+check( 'passwords work until an administrator is connected', str_contains( send( '/wp-login.php' )['body'], 'name="pwd"' ) );
+update_user_meta( $owner, 'lean_wpcom_id', '501' );
+
+echo "OAuth for agents\n";
 $mcp   = rest_url( 'mcp/mcp-adapter-default-server' );
 $hello = json_encode( array( 'jsonrpc' => '2.0', 'id' => 1, 'method' => 'initialize', 'params' => array( 'protocolVersion' => '2025-06-18', 'capabilities' => new stdClass(), 'clientInfo' => array( 'name' => 'check', 'version' => '1' ) ) ) );
 $json  = array( 'Content-Type: application/json', 'Accept: application/json, text/event-stream' );
@@ -219,4 +261,7 @@ check( 'a token that was taken back stops working', 401 === send( $mcp, $hello, 
 
 unlink( $stand_in );
 delete_option( 'wpcom_challenge' );
+delete_option( 'last_mail' );
+// The checks that come next sign in with a password.
+delete_user_meta( $owner, 'lean_wpcom_id' );
 exit( $failures ? 1 : 0 );

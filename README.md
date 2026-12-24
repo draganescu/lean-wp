@@ -69,11 +69,22 @@ add_filter( 'lean_admin_url', fn( $url ) => $url ?: admin_url( 'admin-post.php?a
 Core has no sign-in of its own. `lean-local-sign-in` is the sign-in page of WordPress, with a password. Two plugins in [`sign-in/`](sign-in) build on it:
 
 - **`lean-oauth`** makes the site its own OAuth server. An agent or app opens the site in the browser of the person, who signs in and approves it. It gets a token that lasts an hour and that it can renew. The server is the one proposed for the MCP Adapter in [WordPress/mcp-adapter#437](https://github.com/WordPress/mcp-adapter/pull/437). `bin/package-sign-in.sh` adds a fixed version of it, unchanged. Once the MCP Adapter ships it, this plugin can go.
-- **`lean-wpcom-sign-in`** adds "Continue with WordPress.com" to the sign-in page. The site registers itself with WordPress.com on first use, so there is no app to create. A WordPress.com account opens only the user that connected it, either while signed in or by entering the password once. Email addresses are not compared.
+- **`lean-wpcom-sign-in`** adds "Continue with WordPress.com" to the sign-in page. The site registers itself with WordPress.com on first use, so there is no app to create. A WordPress.com account opens only the user that connected it: while signed in, by entering the password once, or with a link that the site sends by email. The email address at WordPress.com is not compared.
 
 WordPress.com only says who a person is. It does not give agents access to the site, so agents need `lean-oauth` with both choices.
 
-The password always works, also when WordPress.com cannot be reached. Without the password, use "Lost your password?" or `wp user reset-password`.
+Setup offers two choices, and you can take both:
+
+| Choice | People | Agents and apps |
+| --- | --- | --- |
+| Local sign-in | A password | OAuth |
+| WordPress.com sign-in | WordPress.com, no password | OAuth |
+| Both | Either | OAuth |
+| None | A password | An application password |
+
+With only WordPress.com, the site stops taking passwords when the first administrator has connected an account. Until then the password works, so that the owner is not locked out. From then on the sign-in page has no password form, and WordPress refuses passwords everywhere, also in XML-RPC. Application passwords still work, because they are long and random. "Lost your password?" becomes a link by email that connects a WordPress.com account, for new users and for people who lost theirs.
+
+If WordPress.com cannot be reached, let passwords in again on the server: run `wp option update lean_password_sign_in 1`, or rename the folder `wp-content/plugins/lean-wpcom-sign-in`.
 
 Good to know about `lean-oauth`:
 
