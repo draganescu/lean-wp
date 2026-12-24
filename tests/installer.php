@@ -136,9 +136,15 @@ echo "== The installation\n";
 $plan = agent( 'blueprint_update', array( 'title' => 'Ceramics & "Co"', 'theme' => 'twentytwentyfive', 'add_plugins' => array( 'lean-classic-admin' ) ) );
 check( 'the plan is a blueprint', 2 === ( $plan['blueprint']['version'] ?? 0 ), $plan );
 owner( 'agent-access', array( 'on' => true ) );
+$repositories = array( 'https://github.com/WordPress/classic-editor', 'https://github.com/WordPress/classic-widgets' );
+agent( 'blueprint_update', array( 'add_plugins' => $repositories ) );
+foreach ( $repositories as $name ) {
+	owner( 'approve', array( 'name' => $name, 'on' => true ) );
+}
 $run = agent( 'blueprint_run' );
 $end = isset( $run['error'] ) ? $run : finished();
 check( 'the agent installs the site', 'done' === ( $end['phase'] ?? '' ), $end );
+check( 'each repository has its own folder', is_dir( "$site/wp-content/plugins/classic-editor" ) && is_dir( "$site/wp-content/plugins/classic-widgets" ) );
 check( 'the front page shows', 200 === request( $url )[0] );
 check( 'the browser can find out which addresses work', 204 === request( "{$url}lean-setup-check" )[0] );
 

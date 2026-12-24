@@ -84,6 +84,27 @@ function unpack_zip( string $zip, string $to, string $file ): string {
 	throw new Setup_Error( basename( $zip ) . " does not contain $file." );
 }
 
+/**
+ * Puts a repository that is one plugin in place. finish.php activates it.
+ *
+ * The blueprint runner would call the folder of every repository "git-repo", so a second one would be lost.
+ */
+function add_repository( array $source, string $plugins, string $work ): void {
+	$url    = substr( $source['gitRepository'], 0, -strlen( '.git' ) );
+	$folder = $plugins . '/' . basename( $url );
+	$copy   = "$work/repository-" . basename( $url );
+	if ( file_exists( $folder ) ) {
+		throw new Setup_Error( 'Two plugins want the folder ' . basename( $folder ) . '.' );
+	}
+	$archive = new \ZipArchive();
+	if ( true !== $archive->open( Release::fetch( "$url/archive/" . ( $source['ref'] ?? 'HEAD' ) . '.zip', "$copy.zip" ) ) || ! $archive->extractTo( $copy ) ) {
+		throw new Setup_Error( "Could not unpack $url." );
+	}
+	$archive->close();
+	// GitHub names the only folder in the zip after the branch or commit.
+	rename( glob( "$copy/*", GLOB_ONLYDIR )[0], $folder );
+}
+
 function remove( string $path ): void {
 	if ( is_dir( $path ) && ! is_link( $path ) ) {
 		foreach ( array_diff( scandir( $path ), array( '.', '..' ) ) as $entry ) {
@@ -160,6 +181,18 @@ try {
 	file_put_contents( "$site/wp-config.php", str_replace( array( '/* KEYS */', "/* PROXY */\n" ), array( $keys, $proxy ), file_get_contents( __DIR__ . '/wp-config-template.txt' ) ) );
 	in_wordpress( 'install.php', $site, array( 'url' => rtrim( $setup['site_url'], '/' ) ) );
 
+	$planned = count( $blueprint['plugins'] ?? array() );
+	foreach ( $blueprint['plugins'] ?? array() as $index => $plugin ) {
+		if ( is_array( $plugin ) ) {
+			report( 18, 'Downloading ' . $plugin['source']['gitRepository'] );
+			add_repository( $plugin['source'], $plugins, $work );
+			unset( $blueprint['plugins'][ $index ] );
+		}
+	}
+	if ( $planned ) {
+		$blueprint['plugins'] = array_values( $blueprint['plugins'] );
+	}
+
 	report( 20, 'Applying the blueprint' );
 	require 'phar://' . __DIR__ . '/blueprints.phar/vendor/autoload.php';
 	$progress = new ProgressObserver(
@@ -178,7 +211,7 @@ try {
 	( new Runner( $runner ) )->run();
 
 	report( 92, 'Checking the site' );
-	in_wordpress( 'finish.php', $site, array( 'root' => dirname( __DIR__ ), 'theme' => '' !== $setup['choices']['theme'] ) );
+	in_wordpress( 'finish.php', $site, array( 'root' => dirname( __DIR__ ), 'theme' => '' !== $setup['choices']['theme'], 'plugins' => $planned ) );
 
 	report( 97, 'Putting the site in place' );
 	move_into_place(
