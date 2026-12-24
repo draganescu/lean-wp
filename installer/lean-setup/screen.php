@@ -188,10 +188,11 @@ summary { cursor: pointer; font-weight: 600; }
 				<strong>Connect an agent to the site</strong>
 				<p class="soft" id="agent-note"></p>
 				<div class="field"><label for="agent-url">MCP address</label><div class="address"><input id="agent-url" readonly><button data-copy="agent-url">Copy</button></div></div>
-				<div class="field"><label for="agent-user">Username</label><input id="agent-user" readonly></div>
+				<div class="field" id="agent-user-field"><label for="agent-user">Username</label><input id="agent-user" readonly></div>
 				<div class="field" id="agent-password-field"><label for="agent-password">Application password</label><div class="address"><input id="agent-password" readonly><button data-copy="agent-password">Copy</button></div></div>
 			</div>
 		</div>
+		<div id="next" class="stack"></div>
 		<div class="actions"><a class="button primary" id="open-admin" hidden>Open the admin</a><a class="button" id="open-site">Open the site</a></div>
 	</section>
 <?php endif; ?>
@@ -430,6 +431,13 @@ summary { cursor: pointer; font-weight: 600; }
 		}
 		return 'plain';
 	};
+	const wellKnown = async () => {
+		try {
+			return 204 === ( await fetch( '/.well-known/lean-setup-check' ) ).status;
+		} catch {
+			return false;
+		}
+	};
 
 	$( 'claim' ).onsubmit = async ( event ) => {
 		event.preventDefault();
@@ -437,7 +445,7 @@ summary { cursor: pointer; font-weight: 600; }
 		button.disabled = true;
 		busy = true;
 		try {
-			const site = await call( 'claim', { email: $( 'email' ).value, username: $( 'username' ).value, password: $( 'password' ).value, addresses: await addresses() } );
+			const site = await call( 'claim', { email: $( 'email' ).value, username: $( 'username' ).value, password: $( 'password' ).value, addresses: await addresses(), well_known: await wellKnown() } );
 			clearInterval( timer );
 			fail( '' );
 			$( 'done' ).hidden = true;
@@ -449,13 +457,22 @@ summary { cursor: pointer; font-weight: 600; }
 			$( 'open-site' ).hidden = ! site.theme;
 			$( 'open-admin' ).href = site.admin_url;
 			$( 'open-admin' ).hidden = ! site.admin_url;
+			$( 'next' ).replaceChildren( ...site.next.map( ( step ) =>
+				make( 'div', { className: 'card' }, make( 'div', { className: 'row' },
+					make( 'div', {}, make( 'strong', { textContent: step.title } ), make( 'span', { className: 'soft', textContent: step.text } ) ),
+					make( 'a', { className: 'button', href: step.url, textContent: step.label } )
+				) )
+			) );
 			if ( site.agent ) {
 				$( 'agent-card' ).hidden = false;
 				$( 'agent-url' ).value = site.agent.url;
 				$( 'agent-user' ).value = site.agent.username;
 				$( 'agent-password' ).value = site.agent.password;
+				$( 'agent-user-field' ).hidden = site.agent.oauth;
 				$( 'agent-password-field' ).hidden = ! site.agent.password;
-				$( 'agent-note' ).textContent = site.agent.password
+				$( 'agent-note' ).textContent = site.agent.oauth
+					? 'Add this address to your agent. It opens this site in your browser, where you sign in and approve it.'
+					: site.agent.password
 					? 'The agent signs in with this username and password. Copy the password now, because it is shown only once.'
 					: 'WordPress creates application passwords only on HTTPS sites. Create one after the site has HTTPS.';
 			}

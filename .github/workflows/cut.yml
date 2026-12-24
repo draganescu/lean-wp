@@ -28,6 +28,7 @@ jobs:
       - run: php bin/verify.php build/wordpress build/cut
       - run: php bin/pack.php build/cut build/release
       - run: bin/package-installer.sh build/release
+      - run: bin/package-sign-in.sh build/release
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release
@@ -52,6 +53,9 @@ jobs:
             run: tests/run.sh build/release lean-classic-admin twentytwentyfive
           - name: The installer
             run: php tests/installer.php build/release
+          - name: Sign-in with WordPress.com and OAuth
+            mcp: true
+            run: tests/run.sh build/release lean-oauth lean-wpcom-sign-in
           - name: Each plugin alone
             run: tests/each.sh build/release alone
           - name: Everything but one plugin
@@ -90,4 +94,13 @@ jobs:
           # WooCommerce does these on full WordPress too.
           echo 'KNOWN=_load_textdomain_just_in_time.*woocommerce|WC_WCCOM_Site_Installer|WC_Admin_Upload_Downloadable_Product' >> "$GITHUB_ENV"
           echo "EXTRA=$PWD/build/plugins/woocommerce" >> "$GITHUB_ENV"
+      - name: Get the MCP Adapter 0.7.4
+        if: matrix.mcp
+        run: |
+          curl -fsSL --retry 3 -o build/mcp-adapter.zip https://github.com/WordPress/mcp-adapter/releases/download/v0.7.4/mcp-adapter.zip
+          echo "b545c691a04644d8e938a24d6995881ec9a7bf256a2078502f7f258cd9ef147f  build/mcp-adapter.zip" | sha256sum --check
+          unzip -q build/mcp-adapter.zip -d build/plugins
+          # It logs every request without a token.
+          echo 'KNOWN=Permission denied for MCP API access' >> "$GITHUB_ENV"
+          echo "EXTRA=$PWD/build/plugins/mcp-adapter" >> "$GITHUB_ENV"
       - run: ${{ matrix.run }}

@@ -102,7 +102,7 @@ cp "$here/wp-config.php" "$site/"
 cp "$here/mu-plugins/checks.php" "$site/wp-content/mu-plugins/"
 cp -R "$here/theme" "$site/wp-content/themes/checks"
 
-php -S "127.0.0.1:$port" -t "$site" > "$work/server.log" 2>&1 &
+php -S "127.0.0.1:$port" -t "$site" "$here/router.php" > "$work/server.log" 2>&1 &
 server=$!
 for _ in $(seq 50); do
 	if (exec 3<>"/dev/tcp/127.0.0.1/$port") 2>/dev/null; then break; fi

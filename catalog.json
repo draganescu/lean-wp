@@ -85,6 +85,34 @@
 					}
 				}
 			]
+		},
+		{
+			"name": "sign-in",
+			"title": "Sign-in",
+			"about": "How people and agents get in. With both, either way works. With none, people use a password, and an agent gets a password of its own.",
+			"options": [
+				{
+					"name": "local-sign-in",
+					"title": "Local sign-in",
+					"about": "You sign in with a username and password on this site. Agents and apps send you here, where you approve them (OAuth), so you never copy a password for them. No other service is involved.",
+					"requires": [
+						"lean-local-sign-in",
+						"lean-oauth"
+					],
+					"site_options": {
+						"lean_password_sign_in": 1
+					}
+				},
+				{
+					"name": "wordpress-com",
+					"title": "WordPress.com sign-in",
+					"about": "You sign in with your WordPress.com account. The site takes no passwords after you connect it, so nobody can guess yours. Agents and apps send you here, where you approve them (OAuth).",
+					"requires": [
+						"lean-wpcom-sign-in",
+						"lean-oauth"
+					]
+				}
+			]
 		}
 	],
 	"start_with": [

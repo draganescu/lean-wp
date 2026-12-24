@@ -150,6 +150,12 @@ $normal = agent( 'blueprint_update', array( 'add_plugins' => array( 'todays-word
 check( 'one choice gives a normal WordPress', '' === ( $normal['warning'] ?? null ) && isset( $normal['blueprint']['activeTheme'] ) && in_array( 'lean-xml-rpc', array_column( $normal['plugins'], 'name' ), true ), $normal );
 agent( 'blueprint_update', array( 'theme' => '', 'remove_plugins' => array( 'todays-wordpress' ) ) );
 
+$both = agent( 'blueprint_update', array( 'add_plugins' => array( 'local-sign-in', 'wordpress-com' ) ) );
+check( 'local sign-in keeps passwords next to WordPress.com', str_contains( json_encode( $both['blueprint'] ?? null ), 'lean_password_sign_in' ), $both );
+$only = agent( 'blueprint_update', array( 'remove_plugins' => array( 'local-sign-in' ) ) );
+check( 'WordPress.com alone does not', isset( $only['blueprint'] ) && ! str_contains( json_encode( $only['blueprint'] ), 'lean_password_sign_in' ), $only );
+agent( 'blueprint_update', array( 'remove_plugins' => array( 'wordpress-com' ) ) );
+
 echo "== A run that fails\n";
 $broken = preg_replace( "~('sqlite' *=> *')[^']+~", "\\1$local/missing.zip", $config );
 file_put_contents( "$site/lean-setup/config.php", $broken );
@@ -170,6 +176,7 @@ check( 'setup notices it', 'The run stopped without finishing.' === ( finished()
 echo "== The installation\n";
 $plan = agent( 'blueprint_update', array( 'title' => 'Ceramics & "Co"', 'theme' => 'twentytwentyfive', 'add_plugins' => array( 'lean-classic-admin' ) ) );
 check( 'the plan is a blueprint', 2 === ( $plan['blueprint']['version'] ?? 0 ), $plan );
+agent( 'blueprint_update', array( 'add_plugins' => array( 'wordpress-com' ) ) );
 $plan = owner( 'update', array( 'add_plugins' => array( 'agent' ) ) );
 check( 'the owner adds an agent as another admin', true === ( $plan[1]['agent_access'] ?? null ) && in_array( 'wordpress.org:ai', array_column( $plan[1]['plugins'], 'name' ), true ), $plan );
 $repositories = array( 'https://github.com/WordPress/classic-editor', 'https://github.com/WordPress/classic-widgets' );
@@ -184,11 +191,17 @@ check( 'each repository has its own folder', is_dir( "$site/wp-content/plugins/c
 check( 'the front page shows', 200 === request( $url )[0] );
 check( 'the browser can find out which addresses work', 204 === request( "{$url}lean-setup-check" )[0] );
 
-$claim = owner( 'claim', array( 'email' => 'owner@example.com', 'username' => 'owner', 'password' => 'a long test password' ) );
-check( 'the owner claims the site', 200 === $claim[0] && '' !== ( $claim[1]['agent']['password'] ?? '' ), $claim );
+$claim = owner( 'claim', array( 'email' => 'owner@example.com', 'username' => 'owner', 'password' => 'a long test password', 'well_known' => true ) );
+check( 'the owner claims the site', 200 === $claim[0], $claim );
+check( 'an agent needs no password with OAuth', true === ( $claim[1]['agent']['oauth'] ?? null ) && '' === $claim[1]['agent']['password'], $claim );
+check( 'connecting WordPress.com ends password sign-in', str_contains( $claim[1]['next'][0]['text'] ?? '', 'nobody can sign in here with a password' ), $claim );
+check( 'the next step is to connect WordPress.com', str_contains( $claim[1]['next'][0]['url'] ?? '', 'lean_wpcom_account' ) && 302 === request( $claim[1]['next'][0]['url'] )[0], $claim );
 check( 'setup has removed itself', ! file_exists( "$site/lean-setup" ) );
 check( 'the setup address is dead', null === request( $mcp, $list )[1] );
-$auth = array( 'Authorization: Basic ' . base64_encode( 'owner:' . ( $claim[1]['agent']['password'] ?? '' ) ), 'Accept: application/json, text/event-stream' );
+check( 'the MCP address asks an agent to sign in', 401 === request( $claim[1]['agent']['url'] ?? $url, $list )[0] );
+// tests/mcp-adapter.php signs in over OAuth. A password is enough to see what an agent can do here.
+$password = shell_exec( escapeshellarg( PHP_BINARY ) . ' -r ' . escapeshellarg( 'require $argv[1]; echo WP_Application_Passwords::create_new_application_password( get_user_by( "login", "owner" )->ID, array( "name" => "check" ) )[0];' ) . ' ' . escapeshellarg( "$site/wp-load.php" ) );
+$auth = array( 'Authorization: Basic ' . base64_encode( "owner:$password" ), 'Accept: application/json, text/event-stream' );
 $hello = request( $claim[1]['agent']['url'] ?? $url, array( 'jsonrpc' => '2.0', 'id' => 1, 'method' => 'initialize', 'params' => array( 'protocolVersion' => '2025-06-18', 'capabilities' => new stdClass(), 'clientInfo' => array( 'name' => 'check', 'version' => '1' ) ) ), $auth );
 check( 'an agent connects to the finished site', isset( $hello[1]['result']['serverInfo'] ), $hello );
 $session = $hello[3];
