@@ -76,7 +76,20 @@ foreach ( array( 'wp_ajax_lean_checks', 'wp_ajax_nopriv_lean_checks', 'admin_pos
 	add_action( $lean_hook, static fn() => wp_die( 'It answers', '', array( 'response' => 200 ) ) );
 }
 
-// Another admin, such as WordPress for Writers, builds its screens with these.
+// Plugins prepare their settings and tables here, and admin-ajax.php and admin-post.php run it too.
+add_action(
+	'admin_init',
+	static function () {
+		add_settings_section( 'lean-checks', 'Checks', '__return_empty_string', 'lean-checks' );
+		add_settings_field( 'lean-checks', 'Check', '__return_empty_string', 'lean-checks', 'lean-checks' );
+		add_meta_box( 'lean-checks', 'Checks', '__return_empty_string', 'post' );
+		require_once ABSPATH . 'wp-admin/includes/class-wp-list-table.php';
+		class Lean_Checks_Table extends WP_List_Table {}
+		get_current_screen();
+	}
+);
+
+// Another admin, such as WordPress for Writers, builds its screens with these, from lean-admin-screens.
 add_action(
 	'admin_post_nopriv_lean_checks_screen',
 	static function () {

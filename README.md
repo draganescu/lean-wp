@@ -30,7 +30,8 @@ A release has the version of the WordPress it is cut from, always with three num
 
 | Plugin | Contents | Requires |
 | --- | --- | --- |
-| `lean-ajax-actions` | Actions of the block editor and the media library in `admin-ajax.php` |  |
+| `lean-admin-screens` | Functions that build admin screens, such as `WP_Screen`, `WP_List_Table` and the settings functions |  |
+| `lean-ajax-actions` | Actions of the block editor and the media library in `admin-ajax.php` | `lean-admin-screens` |
 | `lean-scripts` | Block editor, scripts, styles and images |  |
 | `lean-theme-support` | Theme support: block styles and fonts | `lean-scripts` |
 | `lean-block-themes` | Block theme support | `lean-theme-support` |
@@ -39,7 +40,7 @@ A release has the version of the WordPress it is cut from, always with three num
 | `lean-classic-themes` | Classic theme support: widgets, menus and the Customizer | `lean-scripts`, `lean-theme-support` |
 | `lean-local-sign-in` | Local sign-in | `lean-scripts` |
 | `lean-rest-api` | REST API |  |
-| `lean-classic-admin` | Classic Admin | `lean-ajax-actions`, `lean-block-themes`, `lean-classic-editor`, `lean-classic-themes`, `lean-link-export`, `lean-local-sign-in`, `lean-old-names`, `lean-rest-api`, `lean-scripts`, `lean-theme-support` |
+| `lean-classic-admin` | Classic Admin | `lean-admin-screens`, `lean-ajax-actions`, `lean-block-themes`, `lean-classic-editor`, `lean-classic-themes`, `lean-link-export`, `lean-local-sign-in`, `lean-old-names`, `lean-rest-api`, `lean-scripts`, `lean-theme-support` |
 | `lean-link-export` | Link export, and the functions for the old list of links |  |
 | `lean-multisite` | Multisite: networks of sites |  |
 | `lean-multisite-admin` | Multisite admin screens | `lean-classic-admin`, `lean-multisite` |
@@ -57,12 +58,14 @@ Themes require `lean-comment-form`, `lean-scripts`, and `lean-block-themes` or `
 
 `lean-classic-admin` is the admin of WordPress. It is one choice, not a requirement: a plugin can be the admin instead.
 
-[WordPress for Writers](https://github.com/draganescu/wordpress-for-writers) is one. It is only for writing posts. It needs `lean-ajax-actions`, `lean-classic-editor`, `lean-local-sign-in`, `lean-rest-api`, `lean-scripts` and `lean-theme-support`, and the installer adds these with it. Settings, plugins and users have no screens then, so an agent or WP-CLI manages them.
+[WordPress for Writers](https://github.com/draganescu/wordpress-for-writers) is one. It is only for writing posts. It needs `lean-admin-screens`, `lean-ajax-actions`, `lean-classic-editor`, `lean-local-sign-in`, `lean-rest-api`, `lean-scripts` and `lean-theme-support`, and the installer adds these with it. Settings, plugins and users have no screens then, so an agent or WP-CLI manages them.
 
 A plugin that wants to be the admin does two things:
 
 - It answers at an address that core has, such as `admin-post.php?action=<name>`, because `admin.php` comes with the classic admin.
 - It gives that address with the `lean_admin_url` filter. Then `/wp-admin/`, `/admin` and the end of the installer lead there.
+
+If it builds its screens with the functions of WordPress, it also needs `lean-admin-screens`.
 
 ```php
 add_filter( 'lean_admin_url', fn( $url ) => $url ?: admin_url( 'admin-post.php?action=my_admin' ) );
@@ -105,7 +108,8 @@ Lean core is for plugins and themes that work with WordPress 7.2 or later. It ke
 
 - A REST route answers only with `lean-rest-api`. That includes the HTTP server of the MCP Adapter.
 - Widgets and classic menus show only with `lean-classic-themes`.
-- Admin screens need `lean-classic-admin`, and the classic editor (`wp_editor()`) needs `lean-classic-editor`.
+- Admin screens need `lean-classic-admin`. Without `lean-admin-screens`, a plugin can still register settings, boxes and tables, but they do nothing.
+- The classic editor (`wp_editor()`) needs `lean-classic-editor`.
 - A site that is already a multisite network needs `lean-multisite`. It stops without it.
 - `admin-ajax.php` and `admin-post.php` are in core, for the actions of plugins. The actions of WordPress itself come with `lean-ajax-actions`. Those that belong to a screen of the classic admin also need `lean-classic-admin`.
 
@@ -119,7 +123,6 @@ Core is the framework: what a plugin or an app builds on. What serves only a scr
 
 - **All core blocks.** They are the building blocks of content, and lean core shows them without any part.
 - **Uploads, installs and updates.** This is most of what is left in `wp-admin/includes`.
-- **The functions that build admin screens**, such as `WP_Screen`, `WP_List_Table` and the settings functions. Another admin builds on them.
 - **The functions for themes in `theme.php` and `template.php`, and `WP_Theme`.** Plugins and hundreds of places in core call them.
 - **The REST server class and the base class for REST controllers.** Plugins and abilities build on them.
 - **The code for hidden blocks, and the code that removes custom CSS from the blocks of untrusted users.** Without it, hidden blocks would show, and untrusted users could save CSS.
@@ -276,6 +279,7 @@ tests/run.sh build/release
 
 - `bin/cut.php` stops if a rule or a stand-in no longer matches anything, because that means WordPress changed something.
 - `bin/verify.php` confirms that core and the parts add up to the release, byte for byte, and that every file that WordPress always loads is there.
+- `bin/verify.php` also stops if WordPress adds, changes or removes a function in a file that has a stand-in. [`originals.txt`](originals.txt) lists those functions and their arguments. Update the stand-in if core or plugins need the change. Then run `php bin/verify.php build/wordpress build/cut accept`, which writes the list again. It does not notice a change inside a function.
 - `tests/run.sh` installs lean core on SQLite and activates the plugins you name. It checks content and permissions, the public site, the web APIs, the admin screens and a multisite network, as far as the parts are there. It fails on any PHP warning. Then it deactivates the plugins and checks that lean core is back to what it was.
 - With `MYSQL_HOST`, `MYSQL_USER` and `MYSQL_PASSWORD` set, `tests/run.sh` uses that server instead of SQLite.
 - `tests/database.sh` runs the installer's database script in a fresh container.

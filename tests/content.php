@@ -141,6 +141,24 @@ check( 'ask for a table of posts', lean_has( 'classic-admin' ) || false === _get
 $feed = fetch_feed( home_url( '/?feed=rss2' ) );
 check( 'read a feed', ! is_wp_error( $feed ) && $feed->get_item_quantity() > 0 );
 
+require_once ABSPATH . 'wp-admin/includes/admin.php';
+require_once ABSPATH . 'wp-admin/includes/class-wp-upgrader.php';
+$zip     = wp_tempnam( 'lean-checks.zip' );
+$archive = new ZipArchive();
+$archive->open( $zip, ZipArchive::OVERWRITE );
+$archive->addFromString( 'lean-checks/lean-checks.php', "<?php\n// Plugin Name: Lean checks\n// Version: 1\n" );
+$archive->close();
+$install = static fn(): mixed => ( new Plugin_Upgrader( new Automatic_Upgrader_Skin() ) )->install( $zip, array( 'overwrite_package' => true ) );
+check( 'install a plugin from a zip', true === $install() && isset( get_plugins()['lean-checks/lean-checks.php'] ) );
+check( 'install it again over itself', true === $install() );
+$ftp = static fn(): string => 'ftpext';
+add_filter( 'filesystem_method', $ftp );
+check( 'refuse an install that needs an FTP password', true !== $install() );
+remove_filter( 'filesystem_method', $ftp );
+WP_Filesystem();
+check( 'delete a plugin', true === delete_plugins( array( 'lean-checks/lean-checks.php' ) ) );
+unlink( $zip );
+
 ob_start();
 wp_nav_menu();
 the_widget( 'Lean_Checks_Widget' );

@@ -2,14 +2,17 @@
 /**
  * Checks that a cut adds up to the release it came from, byte for byte. Core has more files than that, but no edited ones.
  *
- * Usage: php bin/verify.php <wordpress-dir> <cut-dir>
+ * It also stops when WordPress adds, changes or removes a function in a file that has a stand-in. originals.txt lists
+ * what was there when a person last compared them. "accept" writes that list again.
+ *
+ * Usage: php bin/verify.php <wordpress-dir> <cut-dir> [accept]
  */
 
 declare( strict_types = 1 );
 
 require __DIR__ . '/lib.php';
 
-const USAGE = 'php bin/verify.php <wordpress-dir> <cut-dir>';
+const USAGE = 'php bin/verify.php <wordpress-dir> <cut-dir> [accept]';
 
 $source = directory_argument( $argv[1] ?? null, USAGE );
 $cut    = directory_argument( $argv[2] ?? null, USAGE );
@@ -83,6 +86,37 @@ foreach ( always_loaded( $source, $core ) as $file => $by ) {
 	if ( ! is_file( "$cut/core/$file" ) ) {
 		fail( "$by always loads $file, but it is not in core." );
 	}
+}
+
+// Our code stands in for whole files, and for some functions and classes of others.
+$name = static fn( string $signature ): string => preg_split( '/::|\(/', $signature )[0];
+$ours = array();
+foreach ( preg_grep( '/\.php$/D', list_files( "$cut/core/wp-includes/lean" ) ) as $file ) {
+	$ours += array_flip( array_map( $name, signatures( "$cut/core/wp-includes/lean/$file" ) ) );
+}
+$originals = array();
+foreach ( preg_grep( '/\.php$/D', $left ) as $file ) {
+	$signatures = signatures( "$source/$file" );
+	if ( isset( $stand_ins[ $file ] ) || array_intersect_key( $ours, array_flip( array_map( $name, $signatures ) ) ) ) {
+		foreach ( $signatures as $signature ) {
+			$originals[] = "$file: $signature";
+		}
+	}
+}
+$list = dirname( __DIR__ ) . '/originals.txt';
+if ( 'accept' === ( $argv[3] ?? '' ) ) {
+	file_put_contents( $list, implode( "\n", $originals ) . "\n" );
+}
+$known   = file( $list, FILE_IGNORE_NEW_LINES );
+$changes = array(
+	...preg_replace( '/^/', '+ ', array_diff( $originals, $known ) ),
+	...preg_replace( '/^/', '- ', array_diff( $known, $originals ) ),
+);
+if ( $changes ) {
+	fail(
+		"WordPress changed functions that core has stand-ins for:\n" . implode( "\n", $changes ) .
+		"\nUpdate stand-ins/ and the without-*.php files if core or plugins need these. Then run bin/verify.php again with \"accept\" at the end."
+	);
 }
 
 printf(

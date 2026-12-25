@@ -152,6 +152,49 @@ function stand_ins( string $source, array $core, array $left ): array {
 }
 
 /**
+ * Lists the functions and public methods of a PHP file, with their arguments.
+ *
+ * @return string[]
+ */
+function signatures( string $path ): array {
+	$tokens = array_values( array_filter( PhpToken::tokenize( file_get_contents( $path ) ), static fn( PhpToken $token ): bool => ! $token->isIgnorable() ) );
+	$found  = array();
+	$depth  = 0;
+	$class  = '';
+	$inside = 0;
+	foreach ( $tokens as $i => $token ) {
+		if ( $token->is( array( '{', T_CURLY_OPEN, T_DOLLAR_OPEN_CURLY_BRACES ) ) ) {
+			++$depth;
+		} elseif ( $token->is( '}' ) && --$depth === $inside ) {
+			$class = '';
+		} elseif ( $token->is( array( T_CLASS, T_INTERFACE, T_TRAIT ) ) && $tokens[ $i + 1 ]->is( T_STRING ) ) {
+			$class  = $tokens[ $i + 1 ]->text . '::';
+			$inside = $depth;
+		} elseif ( $token->is( T_FUNCTION ) ) {
+			$name = $i + ( '&' === $tokens[ $i + 1 ]->text ? 2 : 1 );
+			for ( $before = $i - 1; $before >= 0 && $tokens[ $before ]->is( array( T_STATIC, T_FINAL, T_ABSTRACT ) ); ) {
+				--$before;
+			}
+			// A function without a name is a value.
+			if ( ! $tokens[ $name ]->is( T_STRING ) || ( $before >= 0 && $tokens[ $before ]->is( array( T_PRIVATE, T_PROTECTED ) ) ) ) {
+				continue;
+			}
+			$arguments = '';
+			$open      = 0;
+			for ( $j = $name + 1; $j < count( $tokens ); $j++ ) {
+				$arguments .= $tokens[ $j ]->text . ( $tokens[ $j + 1 ]->is( T_VARIABLE ) || ',' === $tokens[ $j ]->text ? ' ' : '' );
+				$open      += array( '(' => 1, ')' => -1 )[ $tokens[ $j ]->text ] ?? 0;
+				if ( 0 === $open ) {
+					break;
+				}
+			}
+			$found[] = $class . $tokens[ $name ]->text . $arguments;
+		}
+	}
+	return $found;
+}
+
+/**
  * Lists what core has besides the files of the release: additions/, the stand-ins and an empty record of each part.
  *
  * @param array<string, string> $stand_ins See stand_ins().

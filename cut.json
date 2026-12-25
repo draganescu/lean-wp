@@ -3,7 +3,6 @@
 		"wp-admin/admin-ajax.php",
 		"wp-admin/admin-post.php",
 		"wp-admin/includes/",
-		"wp-admin/includes/class-wp-list-table.php",
 		"wp-admin/css/view-transitions.css",
 		"wp-admin/css/view-transitions.min.css",
 		"wp-includes/css/wp-embed-template*.css",
@@ -17,8 +16,22 @@
 		"wp-includes/theme-compat/*embed*.php"
 	],
 	"parts": {
+		"admin-screens": {
+			"title": "Functions that build admin screens",
+			"paths": [
+				"wp-admin/includes/class-walker-category-checklist.php",
+				"wp-admin/includes/class-wp-internal-pointers.php",
+				"wp-admin/includes/class-wp-list-table*.php",
+				"wp-admin/includes/class-wp-screen.php",
+				"wp-admin/includes/class-wp-site-icon.php",
+				"wp-admin/includes/options.php",
+				"wp-admin/includes/screen.php",
+				"wp-admin/includes/template.php"
+			]
+		},
 		"ajax-actions": {
 			"title": "Actions of the block editor and the media library",
+			"requires": [ "admin-screens" ],
 			"paths": [ "wp-admin/includes/ajax-actions.php", "wp-admin/includes/image-edit.php" ]
 		},
 		"akismet": {
@@ -47,6 +60,7 @@
 		"classic-admin": {
 			"title": "Classic Admin",
 			"requires": [
+				"admin-screens",
 				"ajax-actions",
 				"block-themes",
 				"classic-editor",
@@ -206,6 +220,7 @@
 				"wp-includes/deprecated.php",
 				"wp-includes/embed-template.php",
 				"wp-includes/locale.php",
+				"wp-includes/pluggable-deprecated.php",
 				"wp-includes/registration*.php",
 				"wp-includes/rss-functions.php",
 				"wp-includes/rss.php",
