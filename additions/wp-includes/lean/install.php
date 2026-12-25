@@ -185,7 +185,7 @@ function lean_install_part( string $plugin ) {
 				$result = _lean_copy( $files, $plugin, $loaded );
 				if ( true !== $result ) {
 					// The site has to work again before the pause ends.
-					if ( ! $old ) {
+					if ( ! lean_has( $part['part'] ) ) {
 						_lean_delete( $files, $loaded );
 					}
 					return $result;
@@ -205,7 +205,7 @@ function lean_install_part( string $plugin ) {
 		);
 	}
 	if ( true !== $result ) {
-		if ( ! $old ) {
+		if ( ! lean_has( $part['part'] ) ) {
 			_lean_delete( $files, $part['files'] );
 		}
 		return $result;

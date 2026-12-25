@@ -18,7 +18,7 @@ Install lean core as you would install WordPress. Then put the plugins you want 
 
 A plugin puts its files back at their original paths when you activate it, and takes them away when you deactivate it. Core uses them from the next request on. So other plugins find each file, class and address where they expect it. For this, PHP needs to be able to write to the WordPress directory. For a moment, visitors see the maintenance message of WordPress.
 
-Keep `wp-content/mu-plugins/0-lean.php`. It lets WordPress run without the parts, and the site stops without it.
+Keep `wp-content/mu-plugins/0-lean.php`. It lets WordPress run without the parts, and the site stops without it. If `wp-config.php` sets another place for `wp-content` or for must-use plugins, move the file there.
 
 A new lean core has no web pages, no sign-in screen, no admin and no web API. Add a theme and the plugins you need before you use it.
 
@@ -110,12 +110,11 @@ Lean core is for plugins and themes that work with WordPress 7.2 or later. It ke
 - Widgets and classic menus show only with `lean-classic-themes`.
 - Admin screens need `lean-classic-admin`. Without `lean-admin-screens`, a plugin can still register settings, boxes and tables, but they do nothing.
 - The classic editor (`wp_editor()`) needs `lean-classic-editor`.
+- A plugin that calls an old function, such as `get_page_by_title()`, stops with a fatal error without `lean-old-names`. WordPress marks these functions as deprecated.
 - A site that is already a multisite network needs `lean-multisite`. It stops without it.
 - `admin-ajax.php` and `admin-post.php` are in core, for the actions of plugins. The actions of WordPress itself come with `lean-ajax-actions`. Those that belong to a screen of the classic admin also need `lean-classic-admin`.
 
 Scripts and styles of WordPress, such as jQuery, need `lean-scripts`. Without it, a plugin's own scripts still load, but those that build on WordPress scripts do not work.
-
-- A plugin that calls an old function, such as `get_page_by_title()`, stops with a fatal error without `lean-old-names`. WordPress marks these functions as deprecated.
 
 ### What stays in core, and why
 

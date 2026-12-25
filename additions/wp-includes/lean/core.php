@@ -95,8 +95,9 @@ function _lean_drop_missing_ajax_action(): void {
 	$hook     = current_action();
 	$action   = $_REQUEST['action'];
 	$callback = strtr( $hook, '-', '_' );
-	$known    = lean_has( 'classic-admin' ) || ! is_user_logged_in() || in_array( $action, _LEAN_EDITOR_ACTIONS, true );
-	if ( ! function_exists( $callback ) || ( lean_has( 'ajax-actions' ) && ! $known ) ) {
+	$known    = ! is_user_logged_in() || in_array( $action, _LEAN_EDITOR_ACTIONS, true );
+	// A plugin can have a function with such a name too, for its own action.
+	if ( ! function_exists( $callback ) || ( ! $known && str_ends_with( ( new ReflectionFunction( $callback ) )->getFileName(), 'ajax-actions.php' ) ) ) {
 		remove_action( $hook, $callback, has_action( $hook, $callback ) );
 	}
 	// This callback is the only one left, so answer as admin-ajax.php does for an action that nobody has.

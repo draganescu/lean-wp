@@ -151,9 +151,22 @@ done
 php "$here/content.php" "$site"
 php "$here/check.php" "$LEAN_URL" "$work/credentials.json" "$site"
 
+copy_core_over() {
+	rm -rf "$work/before"
+	cp -R "$site" "$work/before"
+	cp -R "$cut/core/." "$site/"
+	curl -s -o /dev/null "$LEAN_URL/"
+	if ! diff -rq -x wp-content "$work/before" "$site"; then
+		echo "  FAIL  the plugins put their files back when lean core is copied over the site"
+		exit 1
+	fi
+	echo "  ok    the plugins put their files back when lean core is copied over the site"
+}
+
 if [ -f "$site/wp-includes/ms-settings.php" ]; then
 	php "$here/network.php" "$site"
 	php "$here/check-network.php" "$site" "$work/credentials.json"
+	copy_core_over
 	rm "$site/lean-network"
 else
 	touch "$site/lean-network"
@@ -167,14 +180,25 @@ else
 fi
 
 if [ "${#plugins[@]}" -gt 0 ]; then
-	cp -R "$site" "$work/before"
-	cp -R "$cut/core/." "$site/"
-	curl -s -o "$work/repair.txt" "$LEAN_URL/"
-	if ! diff -rq -x wp-content "$work/before" "$site"; then
-		echo "  FAIL  the plugins put their files back when lean core is copied over the site"
-		exit 1
+	# Theme support stands for every part here. Its code clashes with its stand-ins, so half of it stops the site.
+	if [[ " ${plugins[*]} " == *lean-theme-support* && " ${plugins[*]} " != *lean-block-themes* ]]; then
+		part="$site/wp-content/plugins/lean-theme-support/files/wp-includes/view-transitions.php"
+		mv "$part" "$work/part.php"
+		cp -R "$cut/core/." "$site/"
+		curl -s -o /dev/null "$LEAN_URL/"
+		# PHP warns about the missing file, as it should.
+		sed -i '/Failed to open stream/d' "$LEAN_LOG"
+		status=$(curl -s -o /dev/null -w '%{http_code}' "$LEAN_URL/")
+		mv "$work/part.php" "$part"
+		if [ "$status" -ge 500 ]; then
+			echo "  FAIL  the site goes on when a plugin cannot put its files back"
+			exit 1
+		fi
+		echo "  ok    the site goes on when a plugin cannot put its files back"
+		php -r '$_SERVER["HTTP_HOST"] = "127.0.0.1"; require $argv[1]; delete_transient( "lean_keep_theme-support" );' "$site/wp-load.php"
+		curl -s -o /dev/null "$LEAN_URL/"
 	fi
-	echo "  ok    the plugins put their files back when lean core is copied over the site"
+	copy_core_over
 
 	php "$here/activate.php" "$site" off "${plugins[@]}"
 	if ! diff -rq -x wp-content -x wp-config.php "$cut/core" "$site"; then

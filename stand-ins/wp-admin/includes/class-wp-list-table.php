@@ -5,4 +5,8 @@
 
 class WP_List_Table {
 	public function __construct( $args = array() ) {}
+
+	public function __call( $name, $arguments ) {
+		return null;
+	}
 }

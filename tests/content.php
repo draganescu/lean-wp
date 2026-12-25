@@ -167,6 +167,11 @@ block_template_part( 'header' );
 ob_end_clean();
 check( 'menus, widgets, fonts and templates can be asked for', ! is_active_sidebar( 'side' ) && ! has_nav_menu( 'main' ) && null === get_block_template( 'x//y' ) );
 
+// The other tasks of WordPress ask wordpress.org.
+$tasks = array( 'delete_expired_transients', 'recovery_mode_clean_expired_keys', 'wp_delete_temp_updater_backups', 'wp_privacy_delete_old_export_files', 'wp_privacy_personal_data_cleanup_requests', 'wp_scheduled_auto_draft_delete', 'wp_scheduled_delete', 'wp_update_user_counts' );
+array_map( 'do_action', $tasks );
+check( 'run the daily tasks of WordPress', true );
+
 echo "Updates and themes\n";
 set_site_transient( 'update_core', (object) array( 'updates' => array( (object) array( 'response' => 'autoupdate', 'current' => '99.0' ) ), 'translations' => array() ) );
 check( 'full WordPress is not offered as an update', array() === get_site_transient( 'update_core' )->updates );

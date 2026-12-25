@@ -5,27 +5,23 @@
 
 _lean_remove_hooks(
 	array(
-		'activate_header'                     => array( '_wp_admin_bar_init' ),
-		'admin_enqueue_scripts'               => array( 'wp_enqueue_admin_bar_header_styles' ),
-		'admin_footer'                        => array( '_wp_add_entity_action_modules_to_editor_script', '_wp_add_entity_field_modules_to_editor_script' ),
-		'admin_init'                          => array( '_wp_admin_bar_init' ),
-		'before_signup_header'                => array( '_wp_admin_bar_init' ),
-		'block_editor_rest_api_preload_paths' => array( '_wp_preload_entity_actions', '_wp_preload_entity_fields' ),
-		'in_admin_header'                     => array( 'wp_admin_bar_render' ),
-		'template_redirect'                   => array( '_wp_admin_bar_init' ),
-		'wp_body_open'                        => array( 'wp_admin_bar_render' ),
-		'wp_enqueue_scripts'                  => array( 'wp_enqueue_admin_bar_bump_styles', 'wp_enqueue_admin_bar_header_styles' ),
-		'wp_footer'                           => array( 'wp_admin_bar_render' ),
-	)
-);
-_lean_remove_hooks(
-	array(
-		'get_entity_view_config_posttype_attachment'        => array( '_wp_get_entity_view_config_posttype_attachment' ),
-		'get_entity_view_config_posttype_page'              => array( '_wp_get_entity_view_config_posttype_page' ),
-		'get_entity_view_config_posttype_wp_block'          => array( '_wp_get_entity_view_config_posttype_wp_block' ),
-		'get_entity_view_config_posttype_wp_template'       => array( '_wp_get_entity_view_config_posttype_wp_template' ),
-		'get_entity_view_config_posttype_wp_template_part'  => array( '_wp_get_entity_view_config_posttype_wp_template_part' ),
-		'get_entity_view_config_root_site'                  => array( '_wp_get_entity_view_config_root_site' ),
+		'activate_header'                                  => array( '_wp_admin_bar_init' ),
+		'admin_enqueue_scripts'                            => array( 'wp_enqueue_admin_bar_header_styles' ),
+		'admin_footer'                                     => array( '_wp_add_entity_action_modules_to_editor_script', '_wp_add_entity_field_modules_to_editor_script' ),
+		'admin_init'                                       => array( '_wp_admin_bar_init' ),
+		'before_signup_header'                             => array( '_wp_admin_bar_init' ),
+		'block_editor_rest_api_preload_paths'              => array( '_wp_preload_entity_actions', '_wp_preload_entity_fields' ),
+		'get_entity_view_config_posttype_attachment'       => array( '_wp_get_entity_view_config_posttype_attachment' ),
+		'get_entity_view_config_posttype_page'             => array( '_wp_get_entity_view_config_posttype_page' ),
+		'get_entity_view_config_posttype_wp_block'         => array( '_wp_get_entity_view_config_posttype_wp_block' ),
+		'get_entity_view_config_posttype_wp_template'      => array( '_wp_get_entity_view_config_posttype_wp_template' ),
+		'get_entity_view_config_posttype_wp_template_part' => array( '_wp_get_entity_view_config_posttype_wp_template_part' ),
+		'get_entity_view_config_root_site'                 => array( '_wp_get_entity_view_config_root_site' ),
+		'in_admin_header'                                  => array( 'wp_admin_bar_render' ),
+		'template_redirect'                                => array( '_wp_admin_bar_init' ),
+		'wp_body_open'                                     => array( 'wp_admin_bar_render' ),
+		'wp_enqueue_scripts'                               => array( 'wp_enqueue_admin_bar_bump_styles', 'wp_enqueue_admin_bar_header_styles' ),
+		'wp_footer'                                        => array( 'wp_admin_bar_render' ),
 	)
 );
 _lean_remove_routes( '#^/wp/v2/(entity-actions|entity-fields|view-config)(/|$)|^/wp-site-health/#' );

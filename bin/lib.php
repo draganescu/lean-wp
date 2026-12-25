@@ -111,14 +111,14 @@ function copy_files( string $from, string $to, array $files ): void {
  *
  * @param string   $source The WordPress release.
  * @param string[] $core   Files that stay in core.
- * @return array<string, string> The file that loads it, keyed by the file.
+ * @return string[]
  */
 function always_loaded( string $source, array $core ): array {
 	$loaded = array();
 	foreach ( preg_grep( '/\.php$/D', $core ) as $file ) {
 		preg_match_all( "/^require(?:_once)? ABSPATH \. (WPINC \. )?'\/?([^']+)'/m", file_get_contents( "$source/$file" ), $matches, PREG_SET_ORDER );
 		foreach ( $matches as list( , $includes, $path ) ) {
-			$loaded[ ( $includes ? 'wp-includes/' : '' ) . $path ] = $file;
+			$loaded[] = ( $includes ? 'wp-includes/' : '' ) . $path;
 		}
 	}
 	return $loaded;
@@ -144,7 +144,7 @@ function stand_ins( string $source, array $core, array $left ): array {
 		}
 		$codes[ $file ] = file_get_contents( "$dir/$file" );
 	}
-	foreach ( array_intersect( array_keys( always_loaded( $source, $core ) ), $left ) as $file ) {
+	foreach ( array_intersect( always_loaded( $source, $core ), $left ) as $file ) {
 		$codes[ $file ] ??= "<?php\n// Stand-in: WordPress always loads this file. Its code is in a plugin.\n";
 	}
 	ksort( $codes );

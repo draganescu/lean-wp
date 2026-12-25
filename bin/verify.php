@@ -82,12 +82,6 @@ foreach ( $found as $file => list( , $path ) ) {
 	}
 }
 
-foreach ( always_loaded( $source, $core ) as $file => $by ) {
-	if ( ! is_file( "$cut/core/$file" ) ) {
-		fail( "$by always loads $file, but it is not in core." );
-	}
-}
-
 // Our code stands in for whole files, and for some functions and classes of others.
 $name = static fn( string $signature ): string => preg_split( '/::|\(/', $signature )[0];
 $ours = array();

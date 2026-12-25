@@ -157,6 +157,8 @@ $response = request( 'POST', "$url/wp-admin/admin-ajax.php", 'action=heartbeat',
 check( 'admin-ajax.php knows its own actions only with their part', ( has( 'ajax-actions' ) ? 200 : 400 ) === $response['status'], $response );
 $response = request( 'POST', "$url/wp-admin/admin-ajax.php", 'action=add-category', array( ...$form, 'Authorization: Basic ' . base64_encode( "author:{$credentials['author']}" ) ) );
 check( 'admin-ajax.php survives an action without code', $response['status'] < 500, $response );
+$response = request( 'POST', "$url/wp-admin/admin-ajax.php", 'action=lean_checks_save', array( ...$form, 'Authorization: Basic ' . base64_encode( "author:{$credentials['author']}" ) ) );
+check( 'admin-ajax.php runs the action of a plugin for a user', 'It saves' === $response['body'], $response );
 $response = request( 'POST', "$url/wp-admin/admin-post.php", 'action=lean_checks', $form );
 check( 'admin-post.php runs the action of a plugin', 200 === $response['status'] && str_contains( $response['body'], 'It answers' ), $response );
 // WooCommerce adds code to every admin screen, and that code needs the REST API.

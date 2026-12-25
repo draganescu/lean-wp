@@ -53,13 +53,15 @@ function lean_keep_part( string $plugin, string $part, string $version, string $
 
 	if ( lean_version() !== $version ) {
 		$problem = sprintf( '%s is version %s, but lean core is version %s. Update both to the same version.', "lean-$part", $version, lean_version() );
-	} elseif ( get_transient( "lean_keep_$part" ) ) {
+	} elseif ( get_transient( 'lean_keep' ) || get_transient( "lean_keep_$part" ) ) {
 		return;
 	} else {
 		// One request at a time, and no retry on every page if the directory is read-only.
+		set_transient( 'lean_keep', 1, MINUTE_IN_SECONDS );
 		set_transient( "lean_keep_$part", 1, MINUTE_IN_SECONDS );
 		require_once __DIR__ . '/install.php';
 		$result = lean_install_part( $plugin );
+		delete_transient( 'lean_keep' );
 		if ( true === $result ) {
 			delete_transient( "lean_keep_$part" );
 			return;
