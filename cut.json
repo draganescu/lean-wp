@@ -2,10 +2,8 @@
 	"core": [
 		"wp-admin/admin-ajax.php",
 		"wp-admin/admin-post.php",
-		"wp-admin/index.php",
 		"wp-admin/includes/",
-		"wp-admin/includes/class-wp-privacy-data-export-requests-list-table.php",
-		"wp-admin/includes/class-wp-privacy-data-removal-requests-list-table.php",
+		"wp-admin/includes/class-wp-list-table.php",
 		"wp-admin/css/view-transitions.css",
 		"wp-admin/css/view-transitions.min.css",
 		"wp-includes/css/wp-embed-template*.css",
@@ -14,15 +12,14 @@
 		"wp-includes/js/wp-embed.min.js",
 		"wp-includes/js/wp-embed-template.js",
 		"wp-includes/js/wp-embed-template.min.js",
-		"wp-includes/rest-api/endpoints/class-wp-rest-controller.php"
+		"wp-includes/rest-api/endpoints/class-wp-rest-controller.php",
+		"wp-includes/assets/icon-library-manifest.php",
+		"wp-includes/theme-compat/*embed*.php"
 	],
 	"parts": {
 		"ajax-actions": {
 			"title": "Actions of the block editor and the media library",
-			"paths": [
-				"wp-admin/includes/ajax-actions.php",
-				"wp-admin/includes/image-edit.php"
-			]
+			"paths": [ "wp-admin/includes/ajax-actions.php", "wp-admin/includes/image-edit.php" ]
 		},
 		"akismet": {
 			"title": "Akismet",
@@ -45,8 +42,7 @@
 				"wp-includes/template-canvas.php",
 				"wp-includes/theme-previews.php",
 				"wp-includes/theme-templates.php"
-			],
-			"patch": "patches/block-themes.patch"
+			]
 		},
 		"classic-admin": {
 			"title": "Classic Admin",
@@ -55,7 +51,9 @@
 				"block-themes",
 				"classic-editor",
 				"classic-themes",
+				"link-export",
 				"local-sign-in",
+				"old-names",
 				"rest-api",
 				"scripts",
 				"theme-support"
@@ -73,9 +71,20 @@
 				"wp-admin/includes/revision.php",
 				"wp-admin/includes/theme-install.php",
 				"wp-includes/admin-bar.php",
-				"wp-includes/class-wp-admin-bar.php"
-			],
-			"patch": "patches/classic-admin.patch"
+				"wp-includes/class-wp-admin-bar.php",
+				"wp-admin/includes/class-wp-debug-data.php",
+				"wp-admin/includes/class-wp-privacy-*.php",
+				"wp-admin/includes/class-wp-site-health*.php",
+				"wp-admin/includes/deprecated.php",
+				"wp-admin/includes/list-table.php",
+				"wp-admin/includes/privacy-tools.php",
+				"wp-admin/index.php",
+				"wp-includes/build/",
+				"wp-includes/class-wp-entity-*.php",
+				"wp-includes/class-wp-view-config-data.php",
+				"wp-includes/entity-*.php",
+				"wp-includes/view-config.php"
+			]
 		},
 		"classic-editor": {
 			"title": "Classic editor",
@@ -102,13 +111,16 @@
 				"wp-includes/nav-menu.php",
 				"wp-includes/nav-menu-template.php",
 				"wp-includes/widgets.php",
-				"wp-includes/widgets/"
-			],
-			"patch": "patches/classic-themes.patch"
+				"wp-includes/widgets/",
+				"wp-admin/includes/class-custom-*.php",
+				"wp-includes/class-walker-nav-menu.php",
+				"wp-includes/class-wp-widget*.php",
+				"wp-includes/theme-compat/"
+			]
 		},
 		"comment-form": {
 			"title": "Comment form handler",
-			"paths": [ "wp-comments-post.php" ]
+			"paths": [ "wp-comments-post.php", "wp-includes/theme-compat/comments.php" ]
 		},
 		"hello-dolly": {
 			"title": "Hello Dolly",
@@ -121,7 +133,12 @@
 		},
 		"link-export": {
 			"title": "Link export",
-			"paths": [ "wp-links-opml.php" ]
+			"paths": [
+				"wp-links-opml.php",
+				"wp-admin/includes/bookmark.php",
+				"wp-includes/bookmark-template.php",
+				"wp-includes/bookmark.php"
+			]
 		},
 		"local-sign-in": {
 			"title": "Local sign-in",
@@ -172,22 +189,48 @@
 			"requires": [ "local-sign-in", "multisite" ],
 			"paths": [ "wp-signup.php", "wp-activate.php" ]
 		},
+		"old-names": {
+			"title": "Old function and file names",
+			"paths": [
+				"wp-admin/includes/noop.php",
+				"wp-includes/atomlib.php",
+				"wp-includes/class-feed.php",
+				"wp-includes/class-http.php",
+				"wp-includes/class-json.php",
+				"wp-includes/class-oembed.php",
+				"wp-includes/class-phpmailer.php",
+				"wp-includes/class-smtp.php",
+				"wp-includes/class-snoopy.php",
+				"wp-includes/class.wp-*.php",
+				"wp-includes/date.php",
+				"wp-includes/deprecated.php",
+				"wp-includes/embed-template.php",
+				"wp-includes/locale.php",
+				"wp-includes/registration*.php",
+				"wp-includes/rss-functions.php",
+				"wp-includes/rss.php",
+				"wp-includes/session.php",
+				"wp-includes/spl-autoload-compat.php",
+				"wp-includes/wp-db.php"
+			]
+		},
 		"post-by-email": {
 			"title": "Posting by email",
-			"paths": [ "wp-mail.php" ]
+			"paths": [ "wp-mail.php", "wp-includes/class-pop3.php" ]
 		},
 		"rest-api": {
 			"title": "REST API",
-			"paths": [
-				"wp-includes/rest-api/endpoints/",
-				"wp-includes/rest-api/fields/",
-				"wp-includes/rest-api/search/"
-			],
-			"patch": "patches/rest-api.patch"
+			"paths": [ "wp-includes/rest-api/endpoints/", "wp-includes/rest-api/fields/", "wp-includes/rest-api/search/" ]
 		},
 		"scripts": {
 			"title": "Block editor, scripts, styles and images",
-			"paths": [ "wp-includes/js/", "wp-includes/css/", "wp-includes/images/" ]
+			"paths": [
+				"wp-includes/js/",
+				"wp-includes/css/",
+				"wp-includes/images/",
+				"wp-includes/block-editor.php",
+				"wp-includes/media-template.php"
+			]
 		},
 		"theme-support": {
 			"title": "Theme support: block styles and fonts",
@@ -208,9 +251,15 @@
 				"wp-includes/block-supports/states.php",
 				"wp-includes/class-wp-duotone.php",
 				"wp-includes/fonts.php",
-				"wp-includes/fonts/"
-			],
-			"patch": "patches/theme-support.patch"
+				"wp-includes/fonts/",
+				"wp-includes/block-supports/typography.php",
+				"wp-includes/class-wp-speculation-rules.php",
+				"wp-includes/class-wp-theme-json*.php",
+				"wp-includes/class-wp-url-pattern-prefixer.php",
+				"wp-includes/global-styles-and-settings.php",
+				"wp-includes/speculative-loading.php",
+				"wp-includes/view-transitions.php"
+			]
 		},
 		"trackbacks": {
 			"title": "Incoming trackbacks",
@@ -224,8 +273,7 @@
 				"wp-includes/class-wp-http-ixr-client.php",
 				"wp-includes/class-IXR.php",
 				"wp-includes/IXR/"
-			],
-			"patch": "patches/xml-rpc.patch"
+			]
 		},
 		"{name}": {
 			"title": "Theme: {name}",
@@ -241,6 +289,5 @@
 				"from": "wp-content/themes/{name}/"
 			}
 		}
-	},
-	"patches": [ "patches/load.patch", "patches/ajax.patch", "patches/block-assets.patch" ]
+	}
 }

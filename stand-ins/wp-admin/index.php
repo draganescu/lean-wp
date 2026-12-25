@@ -1,11 +1,11 @@
 <?php
 /**
- * What wp-admin/index.php does without the classic admin: it leads to the admin that the site has.
+ * Stand-in: leads to the admin that the site has.
  *
  * /admin and /dashboard come here too, because WordPress sends them to wp-admin.
  */
 
-require_once dirname( __DIR__, 2 ) . '/wp-load.php';
+require_once dirname( __DIR__ ) . '/wp-load.php';
 
 $lean_admin = lean_admin_url();
 if ( $lean_admin ) {

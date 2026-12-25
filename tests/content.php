@@ -60,6 +60,8 @@ check( 'render its blocks', str_contains( apply_filters( 'the_content', get_post
 
 $hidden = '<!-- wp:paragraph {"metadata":{"blockVisibility":false}} --><p>Secret</p><!-- /wp:paragraph -->';
 check( 'a hidden block stays hidden', ! str_contains( do_blocks( $hidden ), 'Secret' ) );
+$hidden = '<!-- wp:paragraph {"metadata":{"blockVisibility":{"viewport":{"mobile":false}}}} --><p>Wide</p><!-- /wp:paragraph -->';
+check( 'a block that is hidden on phones stays hidden there', str_contains( do_blocks( $hidden ), 'wp-block-hidden-mobile' ) && str_contains( wp_style_engine_get_stylesheet_from_context( 'block-supports' ), 'wp-block-hidden-mobile' ) );
 check( 'read the styles of the theme', is_string( wp_get_global_stylesheet() ) );
 
 $file = wp_tempnam( 'pixel.png' );
@@ -81,7 +83,10 @@ wp_set_current_user( $author );
 check( 'an author can write', current_user_can( 'edit_posts' ) );
 $styles = array( 'isGlobalStylesUserThemeJSON' => true, 'version' => 3, 'styles' => array( 'css' => 'body{color:red}', 'color' => array( 'text' => 'expression(evil)', 'background' => '#fff' ) ) );
 $saved  = wp_unslash( apply_filters( 'content_save_pre', wp_slash( wp_json_encode( $styles ) ) ) );
-check( 'styles from an author are cleaned', str_contains( $saved, '#fff' ) && ! str_contains( $saved, 'evil' ) && ! str_contains( $saved, 'red' ) );
+// Without the code for styles, nothing can tell the good ones from the bad ones, so none are kept.
+check( 'styles from an author are cleaned', lean_has( 'theme-support' ) === str_contains( $saved, '#fff' ) && ! str_contains( $saved, 'evil' ) && ! str_contains( $saved, 'red' ) );
+$saved = wp_unslash( apply_filters( 'content_save_pre', wp_slash( '<!-- wp:paragraph {"style":{"css":"color:red"}} --><p>Text</p><!-- /wp:paragraph -->' ) ) );
+check( 'CSS from an author is removed from blocks', str_contains( $saved, '<p>Text</p>' ) && ! str_contains( $saved, 'red' ) );
 check( 'an author cannot edit the work of others', ! current_user_can( 'edit_post', $book ) );
 
 wp_set_current_user( 0 );
@@ -132,6 +137,9 @@ check( 'show an editor', str_contains( ob_get_clean(), 'name="lean_field"' ) );
 wp_enqueue_editor();
 wp_enqueue_media();
 check( 'ask for a table of posts', lean_has( 'classic-admin' ) || false === _get_list_table( 'WP_Posts_List_Table' ) );
+
+$feed = fetch_feed( home_url( '/?feed=rss2' ) );
+check( 'read a feed', ! is_wp_error( $feed ) && $feed->get_item_quantity() > 0 );
 
 ob_start();
 wp_nav_menu();

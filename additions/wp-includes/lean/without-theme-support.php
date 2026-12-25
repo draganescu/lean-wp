@@ -5,12 +5,16 @@
 
 _lean_remove_hooks(
 	array(
+		'admin_head'         => array( 'wp_print_view_transitions_render_blocking_link' ),
 		'before_delete_post' => array( '_wp_before_delete_font_face' ),
 		'deleted_post'       => array( '_wp_after_delete_font_family' ),
 		'init'               => array( '_wp_register_default_font_collections' ),
+		// custom-css.php stays in core only to remove the CSS that untrusted users save.
+		'render_block'       => array( 'wp_render_typography_support', 'wp_render_custom_css_class_name' ),
+		'render_block_data'  => array( 'wp_render_custom_css_support_styles' ),
 		// Global styles need the layout and duotone code.
-		'wp_enqueue_scripts' => array( 'wp_enqueue_global_styles' ),
-		'wp_footer'          => array( 'wp_enqueue_global_styles' ),
+		'wp_enqueue_scripts' => array( 'wp_enqueue_global_styles', 'wp_enqueue_block_custom_css' ),
+		'wp_footer'          => array( 'wp_enqueue_global_styles', 'wp_print_speculation_rules' ),
 		'wp_head'            => array( 'wp_print_font_faces' ),
 	)
 );
@@ -18,6 +22,11 @@ _lean_remove_routes( '#^/wp/v2/(font-collections|font-families|global-styles)(/|
 
 /** Stand-in: there is no theme to read style variations from. */
 function wp_register_block_style_variations_from_theme_json_partials( $variations ) {}
+
+/** Stand-in: a font size without the theme is the size itself. */
+function wp_get_typography_font_size_value( $preset, $settings = array() ) {
+	return $preset['size'] ?? null;
+}
 
 /** Stand-in: the block keeps the colors that were saved with it. */
 function wp_apply_colors_support( WP_Block_Type $block_type, array $block_attributes ): array {

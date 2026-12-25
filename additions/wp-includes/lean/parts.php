@@ -3,7 +3,10 @@
  * Tells core which removed parts are here.
  *
  * This is not part of WordPress. Every part of WordPress that lean core leaves out is a plugin. While
- * that plugin is active, its files are at their original paths and there is a record of it in parts/.
+ * that plugin is active, its files are at their original paths and its record in parts/ says which ones.
+ *
+ * The records of missing parts are empty. They come with lean core, so copying lean core over a site empties
+ * all records, just as it puts stand-ins in place of files. Then every active part puts its files back.
  */
 
 /**
@@ -12,7 +15,8 @@
  * @param string $part Name of the part, such as rest-api.
  */
 function lean_has( string $part ): bool {
-	return is_file( __DIR__ . "/parts/$part.txt" );
+	$record = __DIR__ . "/parts/$part.txt";
+	return is_file( $record ) && filesize( $record );
 }
 
 /**
@@ -43,8 +47,7 @@ function lean_admin_url(): string {
  * @param string $build   Identifies the files in the plugin.
  */
 function lean_keep_part( string $plugin, string $part, string $version, string $build ): void {
-	$record = __DIR__ . "/parts/$part.txt";
-	if ( is_file( $record ) && file_get_contents( $record ) === $build ) {
+	if ( lean_has( $part ) && file_get_contents( __DIR__ . "/parts/$part.txt" ) === $build ) {
 		return;
 	}
 

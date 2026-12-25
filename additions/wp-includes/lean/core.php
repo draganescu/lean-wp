@@ -77,3 +77,40 @@ if ( ! lean_has( 'classic-admin' ) || ! lean_has( 'scripts' ) ) {
 	// Blocks add styles while the page renders.
 	add_action( 'wp_footer', '_lean_drop_missing_assets', 0 );
 }
+
+// Without this, core takes the files of every plugin for files of the missing theme.
+$_lean_theme_directory = static fn( $dir ) => is_dir( $dir ) ? $dir : __DIR__;
+add_filter( 'template_directory', $_lean_theme_directory );
+add_filter( 'stylesheet_directory', $_lean_theme_directory );
+unset( $_lean_theme_directory );
+
+/**
+ * Drops the action of WordPress that admin-ajax.php was asked for, if its code is missing.
+ *
+ * admin-ajax.php registers its own actions whether or not their code is there. It does so after the last
+ * hook that this could use, so this runs as the first callback of the action itself.
+ */
+function _lean_drop_missing_ajax_action(): void {
+	global $wp_filter;
+	$hook     = current_action();
+	$action   = $_REQUEST['action'];
+	$callback = strtr( $hook, '-', '_' );
+	$known    = lean_has( 'classic-admin' ) || ! is_user_logged_in() || in_array( $action, _LEAN_EDITOR_ACTIONS, true );
+	if ( ! function_exists( $callback ) || ( lean_has( 'ajax-actions' ) && ! $known ) ) {
+		remove_action( $hook, $callback, has_action( $hook, $callback ) );
+	}
+	// This callback is the only one left, so answer as admin-ajax.php does for an action that nobody has.
+	if ( 1 === count( $wp_filter[ $hook ]->callbacks ) ) {
+		wp_die( '0', 400 );
+	}
+}
+if ( ! lean_has( 'classic-admin' ) && is_string( $_REQUEST['action'] ?? null ) ) {
+	add_action(
+		'admin_init',
+		static function () {
+			if ( wp_doing_ajax() ) {
+				add_action( ( is_user_logged_in() ? 'wp_ajax_' : 'wp_ajax_nopriv_' ) . $_REQUEST['action'], '_lean_drop_missing_ajax_action', PHP_INT_MIN );
+			}
+		}
+	);
+}

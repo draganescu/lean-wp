@@ -1,6 +1,6 @@
 <?php
 /**
- * Checks that a cut adds up to the release it came from, byte for byte, apart from patches/ and additions/.
+ * Checks that a cut adds up to the release it came from, byte for byte. Core has more files than that, but no edited ones.
  *
  * Usage: php bin/verify.php <wordpress-dir> <cut-dir>
  */
@@ -16,12 +16,14 @@ $cut    = directory_argument( $argv[2] ?? null, USAGE );
 $rules  = read_rules();
 
 // Where each part keeps its files, and what comes before those paths in the release.
-$places   = array( 'core' => '' );
+$places   = array();
+$parts    = array();
 $manifest = json_decode( file_get_contents( "$cut/manifest.json" ), true, 512, JSON_THROW_ON_ERROR );
 foreach ( $manifest['items'] as $item ) {
 	$dir = "{$item['kind']}s/{$item['name']}";
 	if ( str_starts_with( $item['name'], 'lean-' ) ) {
 		$places[ "$dir/files" ] = '';
+		$parts[]                = substr( $item['name'], strlen( 'lean-' ) );
 	} else {
 		$rule           = $rules['parts'][ $item['name'] ] ?? $rules['parts']['{name}'];
 		$places[ $dir ] = strtr( $rule['as-is']['from'], array( '{name}' => $item['name'] ) );
@@ -39,67 +41,53 @@ foreach ( $places as $place => $prefix ) {
 	}
 }
 
-// Build the files that differ from the release a second time, to know exactly how they should look.
-$patched = array_unique( array_merge( ...array_map( 'patched_files', patches( $rules ) ) ) );
-$scratch = sys_get_temp_dir() . '/lean-wp-' . bin2hex( random_bytes( 8 ) );
-register_shutdown_function( static fn() => is_dir( $scratch ) && delete_directory( $scratch ) );
-copy_files( $source, $scratch, $patched );
-finish_core( $scratch, $rules );
+$release   = list_files( $source );
+$left      = array_keys( $found );
+$core      = array_diff( $release, $left );
+$stand_ins = stand_ins( $source, $core, $left );
+$added     = added_files( $stand_ins, $parts );
 
-$expected = array();
-foreach ( list_files( $source ) as $file ) {
-	$expected[ $file ] = hash_file( 'sha256', "$source/$file" );
-}
-$changed = list_files( $scratch );
-foreach ( $changed as $file ) {
-	$expected[ $file ] = hash_file( 'sha256', "$scratch/$file" );
+foreach ( list_files( "$cut/core" ) as $file ) {
+	if ( isset( $added[ $file ] ) ) {
+		if ( file_get_contents( "$cut/core/$file" ) !== $added[ $file ] ) {
+			fail( "$file in core is not what additions/ and stand-ins/ give." );
+		}
+		unset( $added[ $file ] );
+	} elseif ( isset( $found[ $file ] ) ) {
+		fail( "$file is in both core and {$found[ $file ][0]}." );
+	} else {
+		$found[ $file ] = array( 'core', "$cut/core/$file" );
+	}
 }
 
-$missing = array_keys( array_diff_key( $expected, $found ) );
-$extra   = array_keys( array_diff_key( $found, $expected ) );
+$missing = array( ...array_diff( $release, array_keys( $found ) ), ...array_keys( $added ) );
+$extra   = array_diff( array_keys( $found ), $release );
 if ( $missing || $extra ) {
 	fail(
 		sprintf(
 			"%d files are missing and %d are extra, starting with:\n%s",
 			count( $missing ),
 			count( $extra ),
-			implode( "\n", array_slice( array_merge( $missing, $extra ), 0, 20 ) )
+			implode( "\n", array_slice( array( ...$missing, ...$extra ), 0, 20 ) )
 		)
 	);
 }
 
-foreach ( $found as $file => list( $place, $path ) ) {
-	if ( hash_file( 'sha256', $path ) !== $expected[ $file ] ) {
-		fail( "$file is not what the release, patches/ and additions/ give." );
-	}
-	if ( 'core' !== $place && in_array( $file, $changed, true ) ) {
-		fail( "$file has changes, so it belongs in core and not in $place." );
+foreach ( $found as $file => list( , $path ) ) {
+	if ( hash_file( 'sha256', $path ) !== hash_file( 'sha256', "$source/$file" ) ) {
+		fail( "$file is not the same as in the release." );
 	}
 }
 
-// Core loads some files only while a part is there. A new one that stayed in core would never load.
-$settings = file_get_contents( "$cut/core/wp-settings.php" );
-preg_match_all( "/^if \( lean_has\( '([\w-]+)' \) \) \{\n(.*?)^\}/ms", $settings, $guards, PREG_SET_ORDER );
-$inside = array();
-foreach ( $guards as list( $block, $part, $code ) ) {
-	preg_match_all( "#require ABSPATH \. WPINC \. '/([^']+)'#", $code, $matches );
-	foreach ( $matches[1] as $path ) {
-		$inside[] = $path;
-		if ( "plugins/lean-$part/files" !== $found[ "wp-includes/$path" ][0] ) {
-			fail( "wp-settings.php loads wp-includes/$path only with the $part part, but that part does not have it. Update cut.json or the patch." );
-		}
-	}
-}
-preg_match_all( "#^require ABSPATH \. WPINC \. '/([^']+)'#m", $settings, $matches );
-foreach ( array_diff( $matches[1], $inside ) as $path ) {
-	if ( ! is_file( "$cut/core/wp-includes/$path" ) ) {
-		fail( "wp-settings.php always loads wp-includes/$path, but it is not in core." );
+foreach ( always_loaded( $source, $core ) as $file => $by ) {
+	if ( ! is_file( "$cut/core/$file" ) ) {
+		fail( "$by always loads $file, but it is not in core." );
 	}
 }
 
 printf(
-	"All files of WordPress %s are there. %d have small patches, %d were added, and the rest are unchanged.\n",
+	"All files of WordPress %s are there, unchanged. Core has %d of them, and %d stand-ins for others.\n",
 	wordpress_version( $source ),
-	count( $patched ),
-	count( $changed ) - count( $patched )
+	count( $core ),
+	count( $stand_ins )
 );

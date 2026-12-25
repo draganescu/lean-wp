@@ -119,7 +119,8 @@ cp "$here/wp-config.php" "$site/"
 cp "$here/mu-plugins/checks.php" "$site/wp-content/mu-plugins/"
 cp -R "$here/theme" "$site/wp-content/themes/checks"
 
-php -S "127.0.0.1:$port" -t "$site" "$here/router.php" > "$work/server.log" 2>&1 &
+# PHP can take two seconds to notice that the command line changed a file. The checks do not wait for that.
+php -d opcache.revalidate_freq=0 -S "127.0.0.1:$port" -t "$site" "$here/router.php" > "$work/server.log" 2>&1 &
 server=$!
 for _ in $(seq 50); do
 	if (exec 3<>"/dev/tcp/127.0.0.1/$port") 2>/dev/null; then break; fi
@@ -152,9 +153,27 @@ if [ -f "$site/wp-includes/ms-settings.php" ]; then
 	php "$here/network.php" "$site"
 	php "$here/check-network.php" "$site" "$work/credentials.json"
 	rm "$site/lean-network"
+else
+	touch "$site/lean-network"
+	status=$(curl -s -o "$work/network.txt" -w '%{http_code}' "$LEAN_URL/")
+	rm "$site/lean-network"
+	if [ "$status" != 503 ] || ! grep -q 'needs the lean-multisite plugin' "$work/network.txt"; then
+		echo "  FAIL  a network says that it needs its plugin"
+		exit 1
+	fi
+	echo "  ok    a network says that it needs its plugin"
 fi
 
 if [ "${#plugins[@]}" -gt 0 ]; then
+	cp -R "$site" "$work/before"
+	cp -R "$cut/core/." "$site/"
+	curl -s -o "$work/repair.txt" "$LEAN_URL/"
+	if ! diff -rq -x wp-content "$work/before" "$site"; then
+		echo "  FAIL  the plugins put their files back when lean core is copied over the site"
+		exit 1
+	fi
+	echo "  ok    the plugins put their files back when lean core is copied over the site"
+
 	php "$here/activate.php" "$site" off "${plugins[@]}"
 	if ! diff -rq -x wp-content -x wp-config.php "$cut/core" "$site"; then
 		echo "  FAIL  deactivating leaves lean core as it was"

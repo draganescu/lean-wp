@@ -105,51 +105,73 @@ function copy_files( string $from, string $to, array $files ): void {
 }
 
 /**
- * Lists the patches that core needs, as absolute paths.
+ * Lists the PHP files that core always loads, whether or not they are there.
  *
- * @return string[]
+ * Such a line of code is not in a function or condition, so it is not indented.
+ *
+ * @param string   $source The WordPress release.
+ * @param string[] $core   Files that stay in core.
+ * @return array<string, string> The file that loads it, keyed by the file.
  */
-function patches( array $rules ): array {
-	$patches = array_merge( $rules['patches'], array_values( array_filter( array_column( $rules['parts'], 'patch' ) ) ) );
-	return array_map( static fn( string $patch ): string => dirname( __DIR__ ) . "/$patch", $patches );
+function always_loaded( string $source, array $core ): array {
+	$loaded = array();
+	foreach ( preg_grep( '/\.php$/D', $core ) as $file ) {
+		preg_match_all( "/^require(?:_once)? ABSPATH \. (WPINC \. )?'\/?([^']+)'/m", file_get_contents( "$source/$file" ), $matches, PREG_SET_ORDER );
+		foreach ( $matches as list( , $includes, $path ) ) {
+			$loaded[ ( $includes ? 'wp-includes/' : '' ) . $path ] = $file;
+		}
+	}
+	return $loaded;
 }
 
 /**
- * Lists the files that a patch changes.
+ * Returns what takes the place of files that left core.
  *
- * @return string[]
+ * The files in stand-ins/ do this for code that core or plugins still need. Any other file that core always loads
+ * gets one that does nothing.
+ *
+ * @param string   $source The WordPress release.
+ * @param string[] $core   Files that stay in core.
+ * @param string[] $left   Files that are in a part.
+ * @return array<string, string> Code, keyed by file.
  */
-function patched_files( string $patch ): array {
-	preg_match_all( '#^\+\+\+ b/(.+)$#m', file_get_contents( $patch ), $matches );
-	return $matches[1];
+function stand_ins( string $source, array $core, array $left ): array {
+	$dir   = dirname( __DIR__ ) . '/stand-ins';
+	$codes = array();
+	foreach ( list_files( $dir ) as $file ) {
+		if ( ! in_array( $file, $left, true ) ) {
+			fail( "stand-ins/$file is for a file that no part has. Update cut.json or delete it." );
+		}
+		$codes[ $file ] = file_get_contents( "$dir/$file" );
+	}
+	foreach ( array_intersect( array_keys( always_loaded( $source, $core ) ), $left ) as $file ) {
+		$codes[ $file ] ??= "<?php\n// Stand-in: WordPress always loads this file. Its code is in a plugin.\n";
+	}
+	ksort( $codes );
+	return $codes;
 }
 
 /**
- * Applies the patches to a copy of core, and adds the files in additions/.
+ * Lists what core has besides the files of the release: additions/, the stand-ins and an empty record of each part.
+ *
+ * @param array<string, string> $stand_ins See stand_ins().
+ * @param string[]              $parts     Names of the parts that ship as our plugins.
+ * @return array<string, string> Content, keyed by file.
  */
-function finish_core( string $core, array $rules ): void {
-	foreach ( patches( $rules ) as $patch ) {
-		// Without the ceiling, git would use the repository around the directory and skip the files.
-		$command = sprintf(
-			'GIT_CEILING_DIRECTORIES=%s git -C %s apply %s 2>&1',
-			escapeshellarg( dirname( realpath( $core ) ) ),
-			escapeshellarg( $core ),
-			escapeshellarg( $patch )
-		);
-		exec( $command, $output, $status );
-		if ( 0 !== $status ) {
-			fail( "Could not apply $patch:\n" . implode( "\n", $output ) );
-		}
+function added_files( array $stand_ins, array $parts ): array {
+	$dir   = dirname( __DIR__ ) . '/additions';
+	$added = $stand_ins;
+	foreach ( $stand_ins as $file => $code ) {
+		// A part overwrites the first copy, and this one brings it back.
+		$added[ "wp-includes/lean/stand-ins/$file" ] = $code;
 	}
-
-	$additions = dirname( __DIR__ ) . '/additions';
-	$files     = list_files( $additions );
-	foreach ( $files as $file ) {
-		if ( file_exists( "$core/$file" ) ) {
-			fail( "$file is in additions/, but WordPress has a file with that name." );
-		}
+	foreach ( $parts as $part ) {
+		$added[ "wp-includes/lean/parts/$part.txt" ] = '';
 	}
-	copy_files( $additions, $core, $files );
+	foreach ( list_files( $dir ) as $file ) {
+		$added[ $file ] = file_get_contents( "$dir/$file" );
+	}
+	return $added;
 }
 
 /**

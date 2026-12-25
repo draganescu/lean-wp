@@ -76,6 +76,18 @@ foreach ( array( 'wp_ajax_lean_checks', 'wp_ajax_nopriv_lean_checks', 'admin_pos
 	add_action( $lean_hook, static fn() => wp_die( 'It answers', '', array( 'response' => 200 ) ) );
 }
 
+// Another admin, such as WordPress for Writers, builds its screens with these.
+add_action(
+	'admin_post_nopriv_lean_checks_screen',
+	static function () {
+		$GLOBALS['hook_suffix'] = 'lean-checks';
+		set_current_screen( 'lean-checks' );
+		iframe_header( 'Checks' );
+		submit_button( 'Save' );
+		iframe_footer();
+	}
+);
+
 // An admin that is not the classic one says where it is.
 if ( isset( $_GET['lean_admin'] ) ) {
 	add_filter( 'lean_admin_url', static fn() => admin_url( 'admin-post.php?action=lean_checks' ) );

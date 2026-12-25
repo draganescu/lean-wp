@@ -1,21 +1,34 @@
 <?php
 /**
- * Core without the classic-admin package: no toolbar on the front end.
+ * Core without the classic-admin package: no toolbar on the front end, and no settings for its screens.
  */
 
 _lean_remove_hooks(
 	array(
-		'activate_header'       => array( '_wp_admin_bar_init' ),
-		'admin_enqueue_scripts' => array( 'wp_enqueue_admin_bar_header_styles' ),
-		'admin_init'            => array( '_wp_admin_bar_init' ),
-		'before_signup_header'  => array( '_wp_admin_bar_init' ),
-		'in_admin_header'       => array( 'wp_admin_bar_render' ),
-		'template_redirect'     => array( '_wp_admin_bar_init' ),
-		'wp_body_open'          => array( 'wp_admin_bar_render' ),
-		'wp_enqueue_scripts'    => array( 'wp_enqueue_admin_bar_bump_styles', 'wp_enqueue_admin_bar_header_styles' ),
-		'wp_footer'             => array( 'wp_admin_bar_render' ),
+		'activate_header'                     => array( '_wp_admin_bar_init' ),
+		'admin_enqueue_scripts'               => array( 'wp_enqueue_admin_bar_header_styles' ),
+		'admin_footer'                        => array( '_wp_add_entity_action_modules_to_editor_script', '_wp_add_entity_field_modules_to_editor_script' ),
+		'admin_init'                          => array( '_wp_admin_bar_init' ),
+		'before_signup_header'                => array( '_wp_admin_bar_init' ),
+		'block_editor_rest_api_preload_paths' => array( '_wp_preload_entity_actions', '_wp_preload_entity_fields' ),
+		'in_admin_header'                     => array( 'wp_admin_bar_render' ),
+		'template_redirect'                   => array( '_wp_admin_bar_init' ),
+		'wp_body_open'                        => array( 'wp_admin_bar_render' ),
+		'wp_enqueue_scripts'                  => array( 'wp_enqueue_admin_bar_bump_styles', 'wp_enqueue_admin_bar_header_styles' ),
+		'wp_footer'                           => array( 'wp_admin_bar_render' ),
 	)
 );
+_lean_remove_hooks(
+	array(
+		'get_entity_view_config_posttype_attachment'        => array( '_wp_get_entity_view_config_posttype_attachment' ),
+		'get_entity_view_config_posttype_page'              => array( '_wp_get_entity_view_config_posttype_page' ),
+		'get_entity_view_config_posttype_wp_block'          => array( '_wp_get_entity_view_config_posttype_wp_block' ),
+		'get_entity_view_config_posttype_wp_template'       => array( '_wp_get_entity_view_config_posttype_wp_template' ),
+		'get_entity_view_config_posttype_wp_template_part'  => array( '_wp_get_entity_view_config_posttype_wp_template_part' ),
+		'get_entity_view_config_root_site'                  => array( '_wp_get_entity_view_config_root_site' ),
+	)
+);
+_lean_remove_routes( '#^/wp/v2/(entity-actions|entity-fields|view-config)(/|$)|^/wp-site-health/#' );
 
 // Taxonomies add an action to admin-ajax.php, whose code only the admin has.
 $_lean_remove_ajax = static function ( $taxonomy ) {
@@ -42,42 +55,30 @@ add_filter(
 	}
 );
 
-/**
- * Keeps the actions that work without the screens of the classic admin.
- *
- * The code of the others needs files that are missing.
- *
- * @param string[] $actions Actions that admin-ajax.php knows.
- * @return string[]
- */
-function _lean_editor_actions( array $actions ): array {
-	return array_intersect(
-		$actions,
-		array(
-			'ajax-tag-search',
-			'crop-image',
-			'delete-post',
-			'get-attachment',
-			'get-post-thumbnail-html',
-			'heartbeat',
-			'image-editor',
-			'imgedit-preview',
-			'media-create-image-subsizes',
-			'oembed-cache',
-			'parse-embed',
-			'parse-media-shortcode',
-			'query-attachments',
-			'rest-nonce',
-			'save-attachment',
-			'save-attachment-compat',
-			'save-attachment-order',
-			'send-attachment-to-editor',
-			'send-link-to-editor',
-			'set-attachment-thumbnail',
-			'set-post-thumbnail',
-			'upload-attachment',
-			'wp-link-ajax',
-			'wp-remove-post-lock',
-		)
-	);
-}
+/** The actions of admin-ajax.php that work without the screens of the classic admin. The others need files that are missing. */
+const _LEAN_EDITOR_ACTIONS = array(
+	'ajax-tag-search',
+	'crop-image',
+	'delete-post',
+	'get-attachment',
+	'get-post-thumbnail-html',
+	'heartbeat',
+	'image-editor',
+	'imgedit-preview',
+	'media-create-image-subsizes',
+	'oembed-cache',
+	'parse-embed',
+	'parse-media-shortcode',
+	'query-attachments',
+	'rest-nonce',
+	'save-attachment',
+	'save-attachment-compat',
+	'save-attachment-order',
+	'send-attachment-to-editor',
+	'send-link-to-editor',
+	'set-attachment-thumbnail',
+	'set-post-thumbnail',
+	'upload-attachment',
+	'wp-link-ajax',
+	'wp-remove-post-lock',
+);
