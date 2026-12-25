@@ -60,6 +60,8 @@ check( 'render its blocks', str_contains( apply_filters( 'the_content', get_post
 
 $hidden = '<!-- wp:paragraph {"metadata":{"blockVisibility":false}} --><p>Secret</p><!-- /wp:paragraph -->';
 check( 'a hidden block stays hidden', ! str_contains( do_blocks( $hidden ), 'Secret' ) );
+$hidden = '<!-- wp:paragraph {"metadata":{"blockVisibility":{"viewport":{"mobile":false}}}} --><p>Wide</p><!-- /wp:paragraph -->';
+check( 'a block that is hidden on phones stays hidden there', str_contains( do_blocks( $hidden ), 'wp-block-hidden-mobile' ) && str_contains( wp_style_engine_get_stylesheet_from_context( 'block-supports' ), 'wp-block-hidden-mobile' ) );
 check( 'read the styles of the theme', is_string( wp_get_global_stylesheet() ) );
 
 $file = wp_tempnam( 'pixel.png' );
@@ -81,7 +83,10 @@ wp_set_current_user( $author );
 check( 'an author can write', current_user_can( 'edit_posts' ) );
 $styles = array( 'isGlobalStylesUserThemeJSON' => true, 'version' => 3, 'styles' => array( 'css' => 'body{color:red}', 'color' => array( 'text' => 'expression(evil)', 'background' => '#fff' ) ) );
 $saved  = wp_unslash( apply_filters( 'content_save_pre', wp_slash( wp_json_encode( $styles ) ) ) );
-check( 'styles from an author are cleaned', str_contains( $saved, '#fff' ) && ! str_contains( $saved, 'evil' ) && ! str_contains( $saved, 'red' ) );
+// Without the code for styles, nothing can tell the good ones from the bad ones, so none are kept.
+check( 'styles from an author are cleaned', lean_has( 'theme-support' ) === str_contains( $saved, '#fff' ) && ! str_contains( $saved, 'evil' ) && ! str_contains( $saved, 'red' ) );
+$saved = wp_unslash( apply_filters( 'content_save_pre', wp_slash( '<!-- wp:paragraph {"style":{"css":"color:red"}} --><p>Text</p><!-- /wp:paragraph -->' ) ) );
+check( 'CSS from an author is removed from blocks', str_contains( $saved, '<p>Text</p>' ) && ! str_contains( $saved, 'red' ) );
 check( 'an author cannot edit the work of others', ! current_user_can( 'edit_post', $book ) );
 
 wp_set_current_user( 0 );
@@ -133,6 +138,27 @@ wp_enqueue_editor();
 wp_enqueue_media();
 check( 'ask for a table of posts', lean_has( 'classic-admin' ) || false === _get_list_table( 'WP_Posts_List_Table' ) );
 
+$feed = fetch_feed( home_url( '/?feed=rss2' ) );
+check( 'read a feed', ! is_wp_error( $feed ) && $feed->get_item_quantity() > 0 );
+
+require_once ABSPATH . 'wp-admin/includes/admin.php';
+require_once ABSPATH . 'wp-admin/includes/class-wp-upgrader.php';
+$zip     = wp_tempnam( 'lean-checks.zip' );
+$archive = new ZipArchive();
+$archive->open( $zip, ZipArchive::OVERWRITE );
+$archive->addFromString( 'lean-checks/lean-checks.php', "<?php\n// Plugin Name: Lean checks\n// Version: 1\n" );
+$archive->close();
+$install = static fn(): mixed => ( new Plugin_Upgrader( new Automatic_Upgrader_Skin() ) )->install( $zip, array( 'overwrite_package' => true ) );
+check( 'install a plugin from a zip', true === $install() && isset( get_plugins()['lean-checks/lean-checks.php'] ) );
+check( 'install it again over itself', true === $install() );
+$ftp = static fn(): string => 'ftpext';
+add_filter( 'filesystem_method', $ftp );
+check( 'refuse an install that needs an FTP password', true !== $install() );
+remove_filter( 'filesystem_method', $ftp );
+WP_Filesystem();
+check( 'delete a plugin', true === delete_plugins( array( 'lean-checks/lean-checks.php' ) ) );
+unlink( $zip );
+
 ob_start();
 wp_nav_menu();
 the_widget( 'Lean_Checks_Widget' );
@@ -140,6 +166,11 @@ wp_print_font_faces();
 block_template_part( 'header' );
 ob_end_clean();
 check( 'menus, widgets, fonts and templates can be asked for', ! is_active_sidebar( 'side' ) && ! has_nav_menu( 'main' ) && null === get_block_template( 'x//y' ) );
+
+// The other tasks of WordPress ask wordpress.org.
+$tasks = array( 'delete_expired_transients', 'recovery_mode_clean_expired_keys', 'wp_delete_temp_updater_backups', 'wp_privacy_delete_old_export_files', 'wp_privacy_personal_data_cleanup_requests', 'wp_scheduled_auto_draft_delete', 'wp_scheduled_delete', 'wp_update_user_counts' );
+array_map( 'do_action', $tasks );
+check( 'run the daily tasks of WordPress', true );
 
 echo "Updates and themes\n";
 set_site_transient( 'update_core', (object) array( 'updates' => array( (object) array( 'response' => 'autoupdate', 'current' => '99.0' ) ), 'translations' => array() ) );

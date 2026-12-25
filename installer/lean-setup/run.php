@@ -251,7 +251,11 @@ try {
 			)
 		);
 	}
+	// The runner of php-toolkit 0.10.2 calls this old function, which lean core has only with lean-old-names.
+	$helper = "$site/wp-content/mu-plugins/lean-setup-runner.php";
+	file_put_contents( $helper, "<?php\nfunction set_current_user( \$user ) {\n\treturn wp_set_current_user( \$user );\n}\n" );
 	( new Runner( $runner ) )->run();
+	unlink( $helper );
 
 	report( 92, 'Checking the site' );
 	in_wordpress( 'finish.php', $site, array( 'root' => dirname( __DIR__ ), 'theme' => '' !== $setup['choices']['theme'], 'plugins' => $planned, 'content' => $content ) );

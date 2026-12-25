@@ -6,7 +6,7 @@
  *
  * Every file of the release goes to exactly one place: core or a part. cut.json holds the rules.
  * The longest rule that matches a file decides, and files that no rule matches stay in core.
- * Core then gets the patches and additions that let it run without the parts.
+ * Core then gets the stand-ins and additions that let it run without the parts. No file of WordPress is edited.
  */
 
 declare( strict_types = 1 );
@@ -183,7 +183,18 @@ if ( file_exists( $work ) ) {
 	delete_directory( $work );
 }
 copy_files( $source, "$work/core", $core );
-finish_core( "$work/core", $rules );
+$ours  = array_keys( array_filter( $parts, static fn( array $part ): bool => ! isset( $part['rule']['as-is'] ) ) );
+$left  = array_merge( ...array_values( array_column( $parts, 'files' ) ) );
+$added = added_files( stand_ins( $source, $core, $left ), $ours );
+foreach ( $added as $file => $content ) {
+	if ( file_exists( "$work/core/$file" ) ) {
+		fail( "$file is in additions/, but WordPress has a file with that name." );
+	}
+	if ( ! is_dir( dirname( "$work/core/$file" ) ) ) {
+		mkdir( dirname( "$work/core/$file" ), 0755, true );
+	}
+	file_put_contents( "$work/core/$file", $content );
+}
 
 $items = array();
 foreach ( $parts as $part => list( 'rule' => $rule, 'fill' => $fill, 'files' => $files ) ) {

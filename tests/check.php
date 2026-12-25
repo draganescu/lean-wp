@@ -68,7 +68,8 @@ function rest( string $method, string $route, ?string $user = null, ?array $data
  */
 function has( string $part ): bool {
 	global $site;
-	return is_file( "$site/wp-includes/lean/parts/$part.txt" );
+	clearstatcache();
+	return (bool) filesize( "$site/wp-includes/lean/parts/$part.txt" );
 }
 
 /**
@@ -126,7 +127,7 @@ if ( ! has( 'classic-themes' ) ) {
 	check( 'a Customizer address does no harm', $response['status'] < 500, $response );
 }
 $response = request( 'GET', "$post?embed=true" );
-check( 'an embed address does no harm', $response['status'] < 500, $response );
+check( 'open the page that other sites embed', 200 === $response['status'] && str_contains( $response['body'], 'wp-embed' ), $response );
 foreach ( array( "$url/?tb=1&p=1", "{$post}trackback/" ) as $trackback ) {
 	$response = request( 'GET', $trackback );
 	check( 'a trackback address leads to the post', in_array( $response['status'], array( 301, 302 ), true ), $response );
@@ -156,8 +157,15 @@ $response = request( 'POST', "$url/wp-admin/admin-ajax.php", 'action=heartbeat',
 check( 'admin-ajax.php knows its own actions only with their part', ( has( 'ajax-actions' ) ? 200 : 400 ) === $response['status'], $response );
 $response = request( 'POST', "$url/wp-admin/admin-ajax.php", 'action=add-category', array( ...$form, 'Authorization: Basic ' . base64_encode( "author:{$credentials['author']}" ) ) );
 check( 'admin-ajax.php survives an action without code', $response['status'] < 500, $response );
+$response = request( 'POST', "$url/wp-admin/admin-ajax.php", 'action=lean_checks_save', array( ...$form, 'Authorization: Basic ' . base64_encode( "author:{$credentials['author']}" ) ) );
+check( 'admin-ajax.php runs the action of a plugin for a user', 'It saves' === $response['body'], $response );
 $response = request( 'POST', "$url/wp-admin/admin-post.php", 'action=lean_checks', $form );
 check( 'admin-post.php runs the action of a plugin', 200 === $response['status'] && str_contains( $response['body'], 'It answers' ), $response );
+// WooCommerce adds code to every admin screen, and that code needs the REST API.
+if ( has( 'admin-screens' ) && ( has( 'rest-api' ) || ! is_dir( "$site/wp-content/plugins/woocommerce" ) ) ) {
+	$response = request( 'GET', "$url/wp-admin/admin-post.php?action=lean_checks_screen" );
+	check( 'a plugin builds an admin screen', 200 === $response['status'] && str_contains( $response['body'], 'value="Save"' ) && str_contains( $response['body'], '</html>' ), $response );
+}
 
 if ( ! has( 'classic-admin' ) ) {
 	echo "Another admin\n";
