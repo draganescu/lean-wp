@@ -18,6 +18,11 @@ class Plan {
 		'posts_per_page', 'blog_public', 'default_comment_status', 'default_ping_status',
 	);
 
+	const MAX_CONTENT = 20;
+
+	/** The most bytes that all pages and posts may have. Every answer about the plan holds them. */
+	const MAX_CONTENT_BYTES = 100000;
+
 	public function __construct( public Release $release ) {}
 
 	/**
@@ -199,6 +204,22 @@ class Plan {
 		if ( $plugins ) {
 			$blueprint['plugins'] = $plugins;
 		}
+		if ( $choices['content'] ) {
+			$blueprint['content'] = array(
+				array(
+					'type'   => 'posts',
+					'source' => array_map(
+						fn( $item ) => array(
+							'post_type'    => $item['type'],
+							'post_title'   => $item['title'],
+							'post_content' => $item['content'],
+							'post_status'  => $item['status'],
+						),
+						$choices['content']
+					),
+				),
+			);
+		}
 		// These come after the plugins, because a plugin may reset its own options when it starts.
 		foreach ( $this->options() as $option ) {
 			if ( isset( $option['site_options'] ) && in_array( $option['name'], $choices['plugins'], true ) ) {
@@ -206,6 +227,32 @@ class Plan {
 			}
 		}
 		return $blueprint;
+	}
+
+	/** Checks the first pages and posts. finish.php cleans their HTML, because that takes WordPress. */
+	private function content( mixed $items ): array {
+		if ( ! is_array( $items ) || ! array_is_list( $items ) || count( $items ) > self::MAX_CONTENT ) {
+			throw new Setup_Error( 'content must be a list of at most ' . self::MAX_CONTENT . ' pages and posts.' );
+		}
+		$bytes = 0;
+		foreach ( $items as &$item ) {
+			$item = is_array( $item ) ? $item + array( 'status' => 'publish' ) : array();
+			if ( array_diff( array_keys( $item ), array( 'type', 'title', 'content', 'status' ) ) || 4 !== count( array_filter( $item, 'is_string' ) ) ) {
+				throw new Setup_Error( 'Each page or post needs type, title and content as text, and can have a status.' );
+			}
+			if ( ! in_array( $item['type'], array( 'page', 'post' ), true ) || ! in_array( $item['status'], array( 'publish', 'draft' ), true ) ) {
+				throw new Setup_Error( 'The type must be page or post, and the status publish or draft.' );
+			}
+			$item['title'] = trim( $item['title'] );
+			if ( '' === $item['title'] || strlen( $item['title'] ) > 200 ) {
+				throw new Setup_Error( 'Each page or post needs a title of at most 200 bytes.' );
+			}
+			$bytes += strlen( $item['content'] );
+		}
+		if ( $bytes > self::MAX_CONTENT_BYTES ) {
+			throw new Setup_Error( 'The pages and posts together can have at most ' . self::MAX_CONTENT_BYTES . ' bytes.' );
+		}
+		return $items;
 	}
 
 	/**
@@ -227,7 +274,7 @@ class Plan {
 			return array_map( 'trim', $change[ $key ] );
 		};
 
-		$unknown = array_diff( array_keys( $change ), array( 'title', 'tagline', 'language', 'theme', 'options', 'add_plugins', 'remove_plugins' ) );
+		$unknown = array_diff( array_keys( $change ), array( 'title', 'tagline', 'language', 'theme', 'content', 'options', 'add_plugins', 'remove_plugins' ) );
 		if ( $unknown ) {
 			throw new Setup_Error( 'Setup does not change: ' . implode( ', ', $unknown ) . '.' );
 		}
@@ -250,6 +297,9 @@ class Plan {
 			if ( $choices['theme'] ) {
 				$choices['theme'] = $this->resolve( $choices['theme'], 'theme' )['name'];
 			}
+		}
+		if ( isset( $change['content'] ) ) {
+			$choices['content'] = $this->content( $change['content'] );
 		}
 		if ( isset( $change['options'] ) ) {
 			foreach ( (array) $change['options'] as $option => $value ) {

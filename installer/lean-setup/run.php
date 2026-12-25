@@ -163,6 +163,9 @@ try {
 	$blueprint = $tools->plan->blueprint( $setup );
 	// Core is already there when the blueprint runs, so the runner only compares versions.
 	$blueprint['wordpressVersion'] = $manifest['version'];
+	// The runner of php-toolkit 0.10.2 ignores the title, type and status of a post, so finish.php adds them.
+	$content = $blueprint['content'][0]['source'] ?? array();
+	unset( $blueprint['content'] );
 	mkdir( $work, 0755 );
 
 	report( 1, "Downloading lean WordPress $manifest[version]" );
@@ -227,7 +230,7 @@ try {
 	( new Runner( $runner ) )->run();
 
 	report( 92, 'Checking the site' );
-	in_wordpress( 'finish.php', $site, array( 'root' => dirname( __DIR__ ), 'theme' => '' !== $setup['choices']['theme'], 'plugins' => $planned ) );
+	in_wordpress( 'finish.php', $site, array( 'root' => dirname( __DIR__ ), 'theme' => '' !== $setup['choices']['theme'], 'plugins' => $planned, 'content' => $content ) );
 
 	report( 97, 'Putting the site in place' );
 	move_into_place(

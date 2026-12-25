@@ -37,6 +37,7 @@ const MINUTES = 10 * MINUTE_IN_SECONDS;
 
 add_action( 'login_form', __NAMESPACE__ . '\show_button' );
 add_action( 'login_form_lean_wpcom', __NAMESPACE__ . '\leave' );
+add_action( 'login_form_lean_wpcom_claim', __NAMESPACE__ . '\leave' );
 add_action( 'login_form_lean_wpcom_return', __NAMESPACE__ . '\come_back' );
 add_action( 'login_form_lean_wpcom_account', __NAMESPACE__ . '\account_page' );
 add_filter( 'wp_login_errors', __NAMESPACE__ . '\explain' );
@@ -51,6 +52,7 @@ add_filter( 'retrieve_password_title', __NAMESPACE__ . '\link_title' );
 add_filter( 'retrieve_password_message', __NAMESPACE__ . '\link_message', 10, 3 );
 add_filter( 'wp_new_user_notification_email', __NAMESPACE__ . '\welcome_message' );
 add_filter( 'show_password_fields', __NAMESPACE__ . '\show_password_fields' );
+add_filter( 'lean_setup_claim', __NAMESPACE__ . '\offer_claim' );
 add_filter( 'lean_setup_next_steps', __NAMESPACE__ . '\add_setup_step' );
 
 function login_address( string $action ): string {
@@ -322,6 +324,7 @@ function leave(): void {
 	nocache_headers();
 	$user    = 0;
 	$invited = false;
+	$claim   = 'lean_wpcom_claim' === sent( $_REQUEST, 'action' );
 	if ( 'POST' === $_SERVER['REQUEST_METHOD'] ) {
 		$invite = recall( INVITE, sent( $_POST, INVITE ), true );
 		if ( $invite ) {
@@ -335,11 +338,11 @@ function leave(): void {
 	$redirect_to = sent( $_REQUEST, 'redirect_to' );
 	$client      = client();
 	if ( is_wp_error( $client ) ) {
-		to_login( 'failed', $redirect_to );
+		$claim ? to_setup( false ) : to_login( 'failed', $redirect_to );
 	}
 
 	$verifier = bin2hex( random_bytes( 32 ) );
-	$state    = remember( VISIT, compact( 'user', 'invited', 'redirect_to', 'verifier' ) );
+	$state    = remember( VISIT, compact( 'user', 'invited', 'claim', 'redirect_to', 'verifier' ) );
 	$query    = array(
 		'response_type'         => 'code',
 		'client_id'             => $client,
@@ -362,6 +365,9 @@ function come_back(): void {
 	}
 	$code    = sent( $_GET, 'code' );
 	$account = '' === $code ? new WP_Error( 'lean_wpcom_denied' ) : account( $code, $visit['verifier'] );
+	if ( $visit['claim'] ) {
+		to_setup( ! is_wp_error( $account ) && claim( $account ) );
+	}
 	if ( is_wp_error( $account ) ) {
 		$problem = 'access_denied' === sent( $_GET, 'error' ) ? 'denied' : 'failed';
 		$visit['user'] && ! $visit['invited'] ? to_account_page( $problem ) : to_login( $problem, $visit['redirect_to'] );
@@ -550,8 +556,30 @@ function show_in_profile( $user ): void {
 		. esc_html( $user->get( ACCOUNT ) ? __( 'Manage your connected WordPress.com account' ) : __( 'Sign in with a WordPress.com account' ) ) . '</a></p>';
 }
 
+/** Lets the installer give a new site to the person with an account, so that they need no password. */
+function offer_claim( $claim ) {
+	$claim['password'] = $claim['password'] && get_option( LOCAL );
+	$claim['links'][]  = array( 'label' => __( 'Continue with WordPress.com' ), 'url' => login_address( 'lean_wpcom_claim' ) );
+	return $claim;
+}
+
+/** Makes the person the owner. The installer checks that this browser may do that, and signs the new user in. */
+function claim( array $account ): bool {
+	$owner = apply_filters( 'lean_setup_owner', null, sanitize_user( $account['name'], true ) ?: 'owner' );
+	return $owner instanceof WP_User && connect( $owner->ID, $account );
+}
+
+/** Goes back to the installer, which finishes or offers another way. */
+function to_setup( bool $claimed ): void {
+	wp_safe_redirect( site_url( $claimed ? '/' : '/?setup-problem' ) );
+	exit;
+}
+
 /** Lets the installer lead the new owner to the page above. */
 function add_setup_step( $steps ) {
+	if ( wp_get_current_user()->get( ACCOUNT ) ) {
+		return $steps;
+	}
 	$steps[] = array(
 		'title' => 'Sign in with WordPress.com',
 		'text'  => 'Connect your WordPress.com account to use it here. ' . password_note( wp_get_current_user() ),

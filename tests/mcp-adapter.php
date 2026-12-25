@@ -74,42 +74,14 @@ function query( string $url ): array {
 	return $query;
 }
 
-// WordPress.com: a code names the account that comes back, and "wpcom_down" makes it unreachable.
+$setup    = WPMU_PLUGIN_DIR . '/setup-waits.php';
 $stand_in = WPMU_PLUGIN_DIR . '/wordpress-com.php';
-file_put_contents(
-	$stand_in,
-	<<<'PHP'
-	<?php
-	add_filter( 'pre_http_request', static function ( $response, $args, $url ) {
-		if ( ! str_starts_with( $url, 'https://public-api.wordpress.com/' ) ) {
-			return $response;
-		}
-		if ( get_option( 'wpcom_down' ) ) {
-			return new WP_Error( 'http_request_failed', 'down' );
-		}
-		$answer = static fn( $data, $status = 200 ) => array( 'headers' => array(), 'body' => json_encode( $data ), 'response' => array( 'code' => $status, 'message' => '' ), 'cookies' => array(), 'filename' => null );
-		switch ( parse_url( $url, PHP_URL_PATH ) ) {
-			case '/oauth2-1/register':
-				$sent = json_decode( $args['body'], true );
-				return $answer( array( 'client_id' => 'app-' . md5( $sent['redirect_uris'][0] ) ), 201 );
-			case '/oauth2-1/token':
-				$right = rtrim( strtr( base64_encode( hash( 'sha256', $args['body']['code_verifier'], true ) ), '+/', '-_' ), '=' ) === get_option( 'wpcom_challenge' );
-				return $right ? $answer( array( 'access_token' => 'token-' . $args['body']['code'] ) ) : $answer( array( 'error' => 'invalid_grant' ), 400 );
-			case '/oauth2-1/userinfo':
-				$id = substr( $args['headers']['Authorization'], strlen( 'Bearer token-' ) );
-				return $answer( array( 'sub' => $id, 'preferred_username' => "wpcom$id" ) );
-		}
-		return $answer( array( 'error' => 'not_found' ), 404 );
-	}, 20, 3 );
-	add_filter( 'pre_wp_mail', static fn( $sent, $mail ) => update_option( 'last_mail', $mail['message'] ) || true, 10, 2 );
-	PHP
-);
+copy( __DIR__ . '/wordpress-com.php', $stand_in );
 
 /** Goes to WordPress.com from the sign-in page, or from a form, and returns the way back with a code for an account. */
-function visit_wpcom( string $jar, int $account, ?array $form = null, string $redirect_to = '' ): string {
-	$there = query( send( '/wp-login.php?action=lean_wpcom&redirect_to=' . rawurlencode( $redirect_to ), $form, array(), $jar )['to'] );
-	update_option( 'wpcom_challenge', $there['code_challenge'] ?? '' );
-	return ( $there['redirect_uri'] ?? '/?' ) . '&code=' . $account . '&state=' . ( $there['state'] ?? '' );
+function visit_wpcom( string $jar, int $account, ?array $form = null, string $redirect_to = '', string $start = '/wp-login.php?action=lean_wpcom' ): string {
+	$there = query( send( $start . '&redirect_to=' . rawurlencode( $redirect_to ), $form, array(), $jar )['to'] );
+	return ( $there['redirect_uri'] ?? '/?' ) . "&code=$account." . ( $there['code_challenge'] ?? '' ) . '&state=' . ( $there['state'] ?? '' );
 }
 
 function connected_to( int $user ): string {
@@ -203,6 +175,51 @@ check( 'it connects the account and signs the user in', $signed( 'mail' ) && '50
 send( $link[0] ?? '/', null, array(), 'again' );
 check( 'it works once', str_contains( send( $rp, null, array(), 'again' )['to'], 'error=' ) );
 
+echo "Claiming a new site\n";
+// The installer answers this filter while it waits for an owner. Here the browser "claim" is the one that may.
+file_put_contents(
+	$setup,
+	<<<'PHP'
+	<?php
+	add_filter( 'lean_setup_owner', static function ( $owner, $username ) {
+		if ( ! isset( $_COOKIE['test_claim'] ) ) {
+			return $owner;
+		}
+		$id = wp_insert_user( array( 'user_login' => $username, 'user_pass' => wp_generate_password(), 'user_email' => 'claim@example.com', 'role' => 'administrator' ) );
+		if ( is_wp_error( $id ) ) {
+			return $id;
+		}
+		wp_set_auth_cookie( $id );
+		return get_userdata( $id );
+	}, 10, 2 );
+	PHP
+);
+$offer = apply_filters( 'lean_setup_claim', array( 'password' => true, 'links' => array() ) );
+check( 'without local sign-in, a claim offers only WordPress.com', ! $offer['password'] && str_contains( $offer['links'][0]['url'] ?? '', 'lean_wpcom_claim' ), $offer );
+update_option( 'lean_password_sign_in', 1 );
+$offer = apply_filters( 'lean_setup_claim', array( 'password' => true, 'links' => array() ) );
+check( 'with it, a claim offers both', $offer['password'] && 1 === count( $offer['links'] ), $offer );
+delete_option( 'lean_password_sign_in' );
+$start = $offer['links'][0]['url'];
+$took  = send( visit_wpcom( 'stranger', 601, null, '', $start ), null, array(), 'stranger' );
+check( 'another browser cannot claim', site_url( '/?setup-problem' ) === $took['to'] && ! $signed( 'stranger' ) && ! username_exists( 'wpcom601' ), $took );
+$cookies['claim'] = array( 'test_claim' => '1' );
+$back = visit_wpcom( 'claim', 601, null, '', $start );
+$took = send( str_replace( '&code=', '&error=access_denied&not=', $back ), null, array(), 'claim' );
+check( 'a person who says no goes back to setup', site_url( '/?setup-problem' ) === $took['to'] && ! $signed( 'claim' ), $took );
+$took = send( visit_wpcom( 'claim', 601, null, '', $start ), null, array(), 'claim' );
+wp_cache_flush();
+$claimed = get_user_by( 'login', 'wpcom601' );
+check( 'the person owns the site, without a password', site_url( '/' ) === $took['to'] && $signed( 'claim' ) && $claimed && '601' === connected_to( $claimed->ID ), $took );
+wp_set_current_user( $claimed ? $claimed->ID : 0 );
+check( 'there is nothing left to connect', array() === apply_filters( 'lean_setup_next_steps', array() ) );
+wp_set_current_user( 0 );
+if ( $claimed ) {
+	require_once ABSPATH . 'wp-admin/includes/user.php';
+	wp_delete_user( $claimed->ID );
+}
+unlink( $setup );
+
 delete_user_meta( $owner, 'lean_wpcom_id' );
 check( 'passwords work until an administrator is connected', str_contains( send( '/wp-login.php' )['body'], 'name="pwd"' ) );
 update_user_meta( $owner, 'lean_wpcom_id', '501' );
@@ -260,7 +277,6 @@ send( $server['revocation_endpoint'], array( 'token' => $second['access_token'] 
 check( 'a token that was taken back stops working', 401 === send( $mcp, $hello, array_merge( $json, $bearer( $second ) ) )['status'] );
 
 unlink( $stand_in );
-delete_option( 'wpcom_challenge' );
 delete_option( 'last_mail' );
 // The checks that come next sign in with a password.
 delete_user_meta( $owner, 'lean_wpcom_id' );
