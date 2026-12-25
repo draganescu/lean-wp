@@ -18,6 +18,12 @@ define( 'WP_SITEURL', $data['url'] );
 require $argv[1] . '/wp-load.php';
 require_once ABSPATH . 'wp-admin/includes/upgrade.php';
 
+$old = $GLOBALS['wpdb']->check_database_version();
+if ( is_wp_error( $old ) ) {
+	echo wp_strip_all_tags( $old->get_error_message() );
+	exit( 1 );
+}
+
 // Nobody ever learns this password. The owner replaces this user after the run.
 add_filter( 'pre_wp_mail', '__return_false' );
 wp_install( 'WordPress', 'setup-' . bin2hex( random_bytes( 6 ) ), 'setup@example.com', true, '', wp_generate_password( 40 ) );

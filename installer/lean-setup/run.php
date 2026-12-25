@@ -177,12 +177,15 @@ try {
 	}
 	$site = unpack_zip( "$work/core.zip", "$work/core", 'wp-load.php' );
 
-	report( 10, 'Downloading the SQLite database driver' );
-	$sqlite  = unpack_zip( Release::fetch( config()['sqlite'], "$work/sqlite.zip" ), "$work/sqlite", 'db.copy' );
-	$plugins = "$site/wp-content/plugins";
+	$database = $setup['run']['database'];
+	$plugins  = "$site/wp-content/plugins";
 	is_dir( $plugins ) || mkdir( $plugins, 0755, true );
-	rename( $sqlite, "$plugins/sqlite-database-integration" );
-	copy( "$plugins/sqlite-database-integration/db.copy", "$site/wp-content/db.php" );
+	if ( 'sqlite' === $database['type'] ) {
+		report( 10, 'Downloading the SQLite database driver' );
+		$sqlite = unpack_zip( Release::fetch( config()['sqlite'], "$work/sqlite.zip" ), "$work/sqlite", 'db.copy' );
+		rename( $sqlite, "$plugins/sqlite-database-integration" );
+		copy( "$plugins/sqlite-database-integration/db.copy", "$site/wp-content/db.php" );
+	}
 
 	report( 15, 'Installing WordPress' );
 	$keys = '';
@@ -195,7 +198,15 @@ try {
 		'header' => "// A proxy in front of this server handles HTTPS.\nif ( 'https' === strtolower( strtok( \$_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '', ', ' ) ) ) {\n\t\$_SERVER['HTTPS'] = 'on';\n}\n\n",
 		'always' => "// A proxy in front of this server handles HTTPS and does not say so.\n\$_SERVER['HTTPS'] = 'on';\n\n",
 	)[ $setup['proxy'] ];
-	file_put_contents( "$site/wp-config.php", str_replace( array( '/* KEYS */', "/* PROXY */\n" ), array( $keys, $proxy ), file_get_contents( __DIR__ . '/wp-config-template.txt' ) ) );
+	file_put_contents( "$site/wp-config.php", strtr( file_get_contents( __DIR__ . '/wp-config-template.txt' ), array( "/* DATABASE */\n" => Database::constants( $database ), '/* PREFIX */' => $database['prefix'] ?? 'wp_', '/* KEYS */' => $keys, "/* PROXY */\n" => $proxy ) ) );
+	// From here on, tables with this prefix are from this run, so that a failed run can remove them.
+	Database::check( $database );
+	$state->update(
+		function ( $setup ) {
+			$setup['run']['tables'] = true;
+			return $setup;
+		}
+	);
 	in_wordpress( 'install.php', $site, array( 'url' => rtrim( $setup['site_url'], '/' ) ) );
 
 	$planned = count( $blueprint['plugins'] ?? array() );
@@ -224,9 +235,22 @@ try {
 		->set_execution_mode( Runner::EXECUTION_MODE_APPLY_TO_EXISTING_SITE )
 		->set_target_site_root( $site )
 		->set_target_site_url( $setup['site_url'] )
-		->set_database_engine( 'sqlite' )
+		->set_database_engine( $database['type'] )
 		->set_wp_cli_reference( DataReference::create( config()['wp_cli'] ) )
 		->set_progress_observer( $progress );
+	if ( 'mysql' === $database['type'] ) {
+		$address = Database::address( $database );
+		$runner->set_database_credentials(
+			array(
+				// The runner puts this into the address for PDO, which takes a socket that way.
+				'host'         => $address['socket'] ? "localhost;unix_socket=$address[socket]" : trim( $address['host'], '[]' ),
+				'port'         => $address['port'] ?: 3306,
+				'username'     => $database['user'],
+				'password'     => $database['password'],
+				'databaseName' => $database['name'],
+			)
+		);
+	}
 	( new Runner( $runner ) )->run();
 
 	report( 92, 'Checking the site' );

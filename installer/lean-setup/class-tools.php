@@ -10,7 +10,7 @@ class Tools {
 	const START = 15;
 
 	/** What PHP needs, in the web server and on the command line. */
-	const EXTENSIONS = array( 'curl', 'mbstring', 'pdo_sqlite', 'zip' );
+	const EXTENSIONS = array( 'curl', 'mbstring', 'zip' );
 
 	public function __construct( private State $state, public Plan $plan, private string $root ) {}
 
@@ -90,6 +90,25 @@ class Tools {
 				'annotations' => array( 'readOnlyHint' => false, 'destructiveHint' => false, 'idempotentHint' => true, 'openWorldHint' => false ),
 			),
 			array(
+				'name'        => 'database_set',
+				'title'       => 'Choose the database',
+				'description' => 'Chooses where the site keeps its data: a SQLite file, which needs nothing, or a MySQL or MariaDB database. It checks the connection first. The password stays on the server and is not returned. Only the owner can choose a server on another machine, on the setup screen. If you can run commands on this server as root, the script that setup_status names installs MariaDB, makes a database and chooses it, so you do not need this tool then.',
+				'inputSchema' => array(
+					'type'                 => 'object',
+					'properties'           => array(
+						'type'     => array( 'type' => 'string', 'enum' => array( 'sqlite', 'mysql' ), 'description' => 'mysql is for MariaDB too.' ),
+						'host'     => $text( 'localhost, 127.0.0.1:3306 or localhost:/path/to/socket.' ) + array( 'default' => 'localhost' ),
+						'name'     => $text( 'The name of the database. It has to exist.' ),
+						'user'     => $text( 'The database user.' ),
+						'password' => $text( 'The password of that user.' ),
+						'prefix'   => $text( 'What the names of the tables start with.' ) + array( 'default' => 'wp_' ),
+					),
+					'required'             => array( 'type' ),
+					'additionalProperties' => false,
+				),
+				'annotations' => array( 'readOnlyHint' => false, 'destructiveHint' => false, 'idempotentHint' => true, 'openWorldHint' => false ),
+			),
+			array(
 				'name'        => 'blueprint_run',
 				'title'       => 'Install the site',
 				'description' => 'Starts the installation and returns at once. Follow it with setup_status. Call it only after the person agreed to the blueprint.',
@@ -115,6 +134,7 @@ class Tools {
 			'catalog_search'   => 'search',
 			'blueprint_get'    => 'blueprint',
 			'blueprint_update' => 'update',
+			'database_set'     => 'database',
 			'blueprint_run'    => 'run',
 		);
 		if ( ! isset( $methods[ $name ] ) ) {
@@ -261,6 +281,25 @@ class Tools {
 		return $this->blueprint();
 	}
 
+	/** @param bool $by_owner Whether the call comes from the setup screen. */
+	public function database( array $arguments, bool $by_owner = false ): array {
+		$database = Database::check_fields( $arguments );
+		if ( ! $by_owner && ! Database::is_local( $database ) ) {
+			throw new Setup_Error( 'This database is on another machine. Only the owner can choose it, on the setup screen.' );
+		}
+		$this->must_be_planning( $this->current() );
+		Database::check( $database );
+		$this->state->update(
+			function ( $state ) use ( $database ) {
+				$this->must_be_planning( $state );
+				// SQLite is what setup uses anyway. Without a choice, database.sh can still change it.
+				$state['database'] = 'sqlite' === $database['type'] && ! Database::prepared() ? null : $database;
+				return $state;
+			}
+		);
+		return $this->status();
+	}
+
 	/** Only the setup screen calls this. */
 	public function approve( string $name, bool $on ): array {
 		$this->state->update(
@@ -283,15 +322,18 @@ class Tools {
 		if ( $problems ) {
 			throw new Setup_Error( 'This server cannot run setup: ' . implode( ' ', $problems ) );
 		}
+		$database = Database::current( $this->state->get() );
+		$this->must_be_planning( $this->state->get() );
+		Database::check( $database );
 		$this->state->update(
-			function ( $state ) {
+			function ( $state ) use ( $database ) {
 				$this->must_be_planning( $state );
 				$waiting = $this->plan->waiting( $state );
 				if ( $waiting ) {
 					throw new Setup_Error( 'The owner has to approve this code on the setup screen first: ' . implode( ', ', $waiting ) );
 				}
 				$state['phase'] = 'running';
-				$state['run']   = array( 'percent' => 0, 'step' => 'Starting', 'started' => time(), 'log' => array(), 'error' => '' );
+				$state['run']   = array( 'percent' => 0, 'step' => 'Starting', 'started' => time(), 'log' => array(), 'error' => '', 'database' => $database, 'tables' => false );
 				return $state;
 			}
 		);
@@ -308,6 +350,14 @@ class Tools {
 	}
 
 	public function fail( string $error ): void {
+		try {
+			$run = $this->state->get()['run'];
+			if ( $run['tables'] ) {
+				Database::clean( $run['database'] );
+			}
+		} catch ( \Throwable $problem ) {
+			$error .= ' Setup could not remove its tables from the database: ' . $problem->getMessage();
+		}
 		$this->state->update(
 			function ( $state ) use ( $error ) {
 				$state['phase']        = 'planning';
@@ -343,8 +393,11 @@ class Tools {
 
 	/** What this server can do, and what stops setup. */
 	private function server(): array {
-		$problems = array();
-		foreach ( self::EXTENSIONS as $extension ) {
+		$problems   = array();
+		$state      = $this->state->get();
+		$database   = Database::current( $state );
+		$extensions = array_merge( self::EXTENSIONS, Database::extensions( $database ) );
+		foreach ( $extensions as $extension ) {
 			if ( ! extension_loaded( $extension ) ) {
 				$problems[] = "PHP needs the $extension extension.";
 			}
@@ -354,8 +407,8 @@ class Tools {
 		}
 		if ( ! function_exists( 'proc_open' ) ) {
 			$problems[] = 'PHP is not allowed to start processes (proc_open).';
-		} elseif ( ! $this->state->get()['php'] ) {
-			$problem = $this->find_php();
+		} elseif ( ! $state['php'] || $state['php_for'] !== $database['type'] ) {
+			$problem = $this->find_php( $extensions, $database['type'] );
 			$problem && $problems[] = $problem;
 		}
 		// The run moves WordPress here, and it must not overwrite what the host put here.
@@ -363,11 +416,16 @@ class Tools {
 		if ( $taken ) {
 			$problems[] = 'The folder already holds WordPress files: ' . implode( ', ', array_map( 'basename', array_slice( $taken, 0, 5 ) ) ) . '.';
 		}
-		return array( 'php' => PHP_VERSION, 'database' => 'SQLite', 'problems' => $problems );
+		return array(
+			'php'             => PHP_VERSION,
+			'database'        => Database::describe( $database ),
+			'database_script' => 'sudo sh ' . escapeshellarg( __DIR__ . '/database.sh' ),
+			'problems'        => $problems,
+		);
 	}
 
 	/** Finds a command-line PHP that can do the run, and remembers it. Returns what is wrong if there is none. */
-	private function find_php(): string {
+	private function find_php( array $extensions, string $database ): string {
 		$version = PHP_MAJOR_VERSION . '.' . PHP_MINOR_VERSION;
 		$problem = '';
 		// Under a web server, PHP_BINARY can be php-fpm, and plain "php" can be another version.
@@ -382,12 +440,12 @@ class Tools {
 			if ( 'cli' !== ( $answer[0] ?? '' ) ) {
 				continue;
 			}
-			$missing = array_diff( self::EXTENSIONS, array_map( 'strtolower', $answer[2] ) );
+			$missing = array_diff( $extensions, array_map( 'strtolower', $answer[2] ) );
 			if ( version_compare( $answer[1], '8.1', '>=' ) && ! $missing ) {
-				$this->state->update( fn( $state ) => array_merge( $state, array( 'php' => $php ) ) );
+				$this->state->update( fn( $state ) => array_merge( $state, array( 'php' => $php, 'php_for' => $database ) ) );
 				return '';
 			}
-			$problem = $problem ?: "The command-line PHP ($php) is version $answer[1]" . ( $missing ? ' and lacks: ' . implode( ', ', $missing ) : '' ) . '. Setup needs PHP 8.1 or later with ' . implode( ', ', self::EXTENSIONS ) . '.';
+			$problem = $problem ?: "The command-line PHP ($php) is version $answer[1]" . ( $missing ? ' and lacks: ' . implode( ', ', $missing ) : '' ) . '. Setup needs PHP 8.1 or later with ' . implode( ', ', $extensions ) . '.';
 		}
 		return $problem ?: 'The command-line version of PHP was not found.';
 	}

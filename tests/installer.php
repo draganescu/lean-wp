@@ -1,13 +1,15 @@
 <?php
 /**
  * Installs a site the way a person and an agent do: the person over the setup screen's API, the agent over MCP.
- * Usage: php tests/installer.php <release-dir>
+ * Usage: php tests/installer.php <release-dir> [mysql://user:password@host:port/database]
  *
+ * With the second argument, the site uses that database, which has to be empty and on this machine. The check empties it.
  * The folder holds the assets of one release. A file in it with the same name as another download of
  * the installer, such as wp-cli.phar, replaces that download, so that the check can run offline.
  */
 
-$release = realpath( $argv[1] ?? '' ) ?: exit( "Usage: php tests/installer.php <release-dir>\n" );
+$release = realpath( $argv[1] ?? '' ) ?: exit( "Usage: php tests/installer.php <release-dir> [mysql://user:password@host:port/database]\n" );
+$mysql   = isset( $argv[2] ) ? array_map( 'rawurldecode', array_map( 'strval', parse_url( $argv[2] ) ) ) : array();
 $work    = sys_get_temp_dir() . '/lean-installer-' . bin2hex( random_bytes( 6 ) );
 $ports   = array( (int) ( getenv( 'PORT' ) ?: 8098 ), (int) ( getenv( 'PORT' ) ?: 8098 ) + 1 );
 $site    = "$work/site";
@@ -87,6 +89,14 @@ function ability( string $name, array $input ): array {
 	return json_decode( $answer[1]['result']['content'][0]['text'] ?? '', true ) ?? array( 'error' => $answer[2] );
 }
 
+/** The tables in the MySQL database that start with the prefix of the site. */
+function tables(): array {
+	global $mysql;
+	static $server;
+	$server ??= new mysqli( $mysql['host'], $mysql['user'], $mysql['pass'], ltrim( $mysql['path'], '/' ), (int) $mysql['port'] );
+	return array_column( $server->query( "SHOW TABLES LIKE 'site\\_%'" )->fetch_all(), 0 );
+}
+
 function setup_state(): array {
 	global $site;
 	$file = "$site/lean-setup/state.php";
@@ -159,7 +169,7 @@ check( 'another browser cannot join', 403 === owner( 'state', array(), 'stranger
 $mcp = owner( 'state' )[1]['mcp_url'];
 
 $list = array( 'jsonrpc' => '2.0', 'id' => 1, 'method' => 'tools/list' );
-check( 'an agent sees the tools', 5 === count( request( $mcp, $list )[1]['result']['tools'] ?? array() ) );
+check( 'an agent sees the tools', 6 === count( request( $mcp, $list )[1]['result']['tools'] ?? array() ) );
 check( 'a wrong key does not work', 404 === request( "$url?setup-mcp=wrong", $list )[0] );
 check( 'another web page cannot call it', 403 === request( $mcp, $list, array( 'Origin: https://example.com' ) )[0] );
 
@@ -198,6 +208,26 @@ $only = agent( 'blueprint_update', array( 'remove_plugins' => array( 'local-sign
 check( 'WordPress.com alone does not', isset( $only['blueprint'] ) && ! str_contains( json_encode( $only['blueprint'] ), 'lean_password_sign_in' ), $only );
 agent( 'blueprint_update', array( 'remove_plugins' => array( 'wordpress-com' ) ) );
 
+echo "== The database\n";
+$remote = array( 'type' => 'mysql', 'host' => '192.0.2.1', 'name' => 'a', 'user' => 'b', 'password' => 'c' );
+check( 'an agent cannot choose a database on another machine', str_contains( agent( 'database_set', $remote )['error'] ?? '', 'another machine' ) );
+check( 'the site uses SQLite until somebody chooses', 'sqlite' === ( agent( 'setup_status' )['server']['database']['type'] ?? '' ) );
+if ( $mysql ) {
+	$database = array( 'type' => 'mysql', 'host' => "$mysql[host]:$mysql[port]", 'name' => ltrim( $mysql['path'], '/' ), 'user' => $mysql['user'], 'password' => $mysql['pass'], 'prefix' => 'site_' );
+	$wrong    = agent( 'database_set', array( 'password' => 'wrong-password' ) + $database );
+	check( 'a wrong password is reported and not repeated', str_contains( $wrong['error'] ?? '', 'Access denied' ) && ! str_contains( $wrong['error'], 'wrong-password' ), $wrong );
+	$server = new mysqli( $mysql['host'], $mysql['user'], $mysql['pass'], $database['name'], (int) $mysql['port'] );
+	$server->query( 'CREATE TABLE site_posts (id INT)' );
+	$server->query( 'CREATE TABLE sitex (id INT)' );
+	check( 'tables of another site are safe', str_contains( agent( 'database_set', $database )['error'] ?? '', 'already has tables' ) );
+	$server->query( 'DROP TABLE site_posts' );
+	$set = agent( 'database_set', $database );
+	check( 'the agent chooses the database', 'mysql' === ( $set['server']['database']['type'] ?? '' ), $set );
+	$seen = json_encode( array( $set, agent( 'setup_status' ), agent( 'blueprint_get' ), owner( 'state' )[1] ) );
+	check( 'nobody sees the password', ! str_contains( $seen, trim( json_encode( $mysql['pass'] ), '"' ) ) );
+	agent( 'blueprint_update', array( 'add_plugins' => array( 'wordpress.org:classic-editor' ) ) );
+}
+
 foreach ( array(
 	'another type'        => array( 'type' => 'attachment', 'title' => 'A', 'content' => '' ),
 	'another status'      => array( 'type' => 'page', 'title' => 'A', 'content' => '', 'status' => 'private' ),
@@ -210,21 +240,26 @@ foreach ( array(
 check( 'and changes nothing', ! isset( agent( 'blueprint_get' )['blueprint']['content'] ) );
 
 echo "== A run that fails\n";
-$broken = preg_replace( "~('sqlite' *=> *')[^']+~", "\\1$local/missing.zip", $config );
+// With MySQL it fails after WordPress made its tables.
+$broken = preg_replace( $mysql ? "~('directory' *=> *')[^']+~" : "~('sqlite' *=> *')[^']+~", "\\1$local/missing.zip", $config );
 file_put_contents( "$site/lean-setup/config.php", $broken );
 $run = agent( 'blueprint_run' );
 $end = isset( $run['error'] ) ? $run : finished();
 check( 'a missing download is reported', isset( $end['last_run']['error'] ), $end );
 check( 'nothing is left behind', array( 'index.php', 'lean-setup' ) === array_values( array_diff( scandir( $site ), array( '.', '..' ) ) ) );
+$mysql && check( 'no table is left behind', array() === tables(), tables() );
 file_put_contents( "$site/lean-setup/config.php", $config );
 
 echo "== A run that is killed\n";
 agent( 'blueprint_run' );
-for ( $i = 0; $i < 100 && ! glob( "$site/lean-setup/build-*" ); $i++ ) {
+for ( $i = 0; $i < 600 && ! ( $mysql ? tables() : glob( "$site/lean-setup/build-*" ) ); $i++ ) {
 	usleep( 50000 );
 }
 exec( 'pkill -KILL -f ' . escapeshellarg( "$site/lean-setup/run.php" ) );
 check( 'setup notices it', 'The run stopped without finishing.' === ( finished()['last_run']['error'] ?? '' ) );
+$mysql && check( 'nobody sees the password of the run', ! str_contains( json_encode( array( agent( 'setup_status' ), owner( 'state' )[1] ) ), trim( json_encode( $mysql['pass'] ), '"' ) ) );
+$mysql && check( 'and removes its tables', array() === tables(), tables() );
+agent( 'blueprint_update', array( 'remove_plugins' => array( 'wordpress.org:classic-editor' ) ) );
 
 echo "== The installation\n";
 $plan = agent( 'blueprint_update', array( 'title' => 'Ceramics & "Co"', 'theme' => 'twentytwentyfive', 'add_plugins' => array( 'lean-classic-admin' ) ) );
@@ -252,6 +287,10 @@ $run = agent( 'blueprint_run' );
 $end = isset( $run['error'] ) ? $run : finished();
 check( 'the agent installs the site', 'done' === ( $end['phase'] ?? '' ), $end );
 check( 'each repository has its own folder', is_dir( "$site/wp-content/plugins/classic-editor" ) && is_dir( "$site/wp-content/plugins/classic-widgets" ) );
+if ( $mysql ) {
+	check( 'the site is in the database', in_array( 'site_posts', tables(), true ) && ! file_exists( "$site/wp-content/db.php" ), tables() );
+	check( 'other tables are still there', 1 === $server->query( "SHOW TABLES LIKE 'sitex'" )->num_rows );
+}
 check( 'the front page shows', 200 === request( $url )[0] );
 check( 'the browser can find out which addresses work', 204 === request( "{$url}lean-setup-check" )[0] );
 
@@ -361,5 +400,9 @@ check( 'the agent signs in with OAuth', true === ( $claim[1]['agent']['oauth'] ?
 $page = request( "{$url}wp-login.php" )[2];
 check( 'the site takes no passwords', str_contains( $page, 'Continue with WordPress.com' ) && ! str_contains( $page, 'name="pwd"' ), $page );
 check( 'no PHP warnings', ! preg_match( '/PHP (Warning|Fatal|Notice|Deprecated).*/', file_get_contents( "$work/site.log" ), $match ), $match ?? null );
+
+if ( $mysql ) {
+	$server->query( 'DROP TABLE sitex, ' . implode( ', ', tables() ) );
+}
 
 exit( $failed ? 1 : 0 );

@@ -92,7 +92,7 @@ wp_set_current_user( $admin );
 check( 'delete it', (bool) wp_delete_post( $book, true ) && null === get_post( $book ) );
 
 echo "Extension points\n";
-check( 'list plugins', array_key_exists( 'sqlite-database-integration/load.php', get_plugins() ) );
+check( 'list plugins', getenv( 'MYSQL_HOST' ) ? is_array( get_plugins() ) : array_key_exists( 'sqlite-database-integration/load.php', get_plugins() ) );
 $ability = wp_get_ability( 'core/get-site-info' );
 check( 'run an ability', $ability && ! is_wp_error( $ability->execute() ) );
 
