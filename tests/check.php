@@ -159,8 +159,11 @@ $response = request( 'POST', "$url/wp-admin/admin-ajax.php", 'action=add-categor
 check( 'admin-ajax.php survives an action without code', $response['status'] < 500, $response );
 $response = request( 'POST', "$url/wp-admin/admin-post.php", 'action=lean_checks', $form );
 check( 'admin-post.php runs the action of a plugin', 200 === $response['status'] && str_contains( $response['body'], 'It answers' ), $response );
-$response = request( 'GET', "$url/wp-admin/admin-post.php?action=lean_checks_screen" );
-check( 'a plugin builds an admin screen', 200 === $response['status'] && str_contains( $response['body'], 'value="Save"' ) && str_contains( $response['body'], '</html>' ), $response );
+// WooCommerce adds code to every admin screen, and that code needs the REST API.
+if ( has( 'rest-api' ) || ! is_dir( "$site/wp-content/plugins/woocommerce" ) ) {
+	$response = request( 'GET', "$url/wp-admin/admin-post.php?action=lean_checks_screen" );
+	check( 'a plugin builds an admin screen', 200 === $response['status'] && str_contains( $response['body'], 'value="Save"' ) && str_contains( $response['body'], '</html>' ), $response );
+}
 
 if ( ! has( 'classic-admin' ) ) {
 	echo "Another admin\n";

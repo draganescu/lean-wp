@@ -134,6 +134,7 @@ WordPress loads some files without checking that they are there. When such a fil
 
 - While a part is off, its data does not follow. For example, the REST API is not told about a change, and menus do not notice a deleted page.
 - If you activate a part from the command line, the web server can take about two seconds to notice, because PHP keeps files in memory (OPcache). If your server has `opcache.validate_timestamps` off, restart PHP.
+- If you turned on the JIT compiler of PHP, restart PHP after you activate a part or replace the files of WordPress. In our tests PHP 8.3 sometimes crashed at that moment. JIT is off unless you turn it on.
 - Without `lean-theme-support`, lean core cannot tell which theme styles are safe. So if a user without full HTML rights saves some, it keeps none of them.
 - If you copy a new lean core over a site, the active parts put their files back on the next request.
 - If WordPress crashes, it emails a link to `wp-login.php`. That link works only with `lean-local-sign-in`.

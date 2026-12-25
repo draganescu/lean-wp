@@ -120,7 +120,9 @@ cp "$here/mu-plugins/checks.php" "$site/wp-content/mu-plugins/"
 cp -R "$here/theme" "$site/wp-content/themes/checks"
 
 # PHP can take two seconds to notice that the command line changed a file. The checks do not wait for that.
-php -d opcache.revalidate_freq=0 -S "127.0.0.1:$port" -t "$site" "$here/router.php" > "$work/server.log" 2>&1 &
+# PHP's JIT compiler is off by default. With it, PHP 8.3 can crash when the files of WordPress change, also without
+# any lean code.
+php -d opcache.revalidate_freq=0 -d opcache.jit=disable -S "127.0.0.1:$port" -t "$site" "$here/router.php" > "$work/server.log" 2>&1 &
 server=$!
 for _ in $(seq 50); do
 	if (exec 3<>"/dev/tcp/127.0.0.1/$port") 2>/dev/null; then break; fi
