@@ -58,7 +58,7 @@ Themes require `lean-comment-form`, `lean-scripts`, and `lean-block-themes` or `
 
 `lean-classic-admin` is the admin of WordPress. It is one choice, not a requirement: a plugin can be the admin instead.
 
-[WordPress for Writers](https://github.com/draganescu/wordpress-for-writers) is one. It is only for writing posts. It needs `lean-admin-screens`, `lean-ajax-actions`, `lean-classic-editor`, `lean-local-sign-in`, `lean-rest-api`, `lean-scripts` and `lean-theme-support`, and the installer adds these with it. Settings, plugins and users have no screens then, so an agent or WP-CLI manages them.
+[WordPress for Writers](https://github.com/draganescu/wordpress-for-writers) is one. It is only for writing posts. It needs `lean-ajax-actions`, `lean-classic-editor`, `lean-local-sign-in`, `lean-rest-api`, `lean-scripts` and `lean-theme-support`, and the installer adds these with it. Settings, plugins and users have no screens then, so an agent or WP-CLI manages them.
 
 A plugin that wants to be the admin does two things:
 

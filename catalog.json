@@ -39,7 +39,6 @@
 					"repository": "https://github.com/draganescu/wordpress-for-writers",
 					"source": "https://github.com/draganescu/wordpress-for-writers/releases/latest/download/wordpress-for-writers.zip",
 					"requires": [
-						"lean-admin-screens",
 						"lean-ajax-actions",
 						"lean-classic-editor",
 						"lean-local-sign-in",
