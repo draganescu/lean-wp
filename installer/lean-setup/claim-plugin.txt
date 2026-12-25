@@ -6,6 +6,8 @@
 
 if ( 'cli' !== PHP_SAPI && is_file( ABSPATH . 'lean-setup/setup.php' ) ) {
 	require_once ABSPATH . 'lean-setup/setup.php';
+	// A sign-in plugin asks here for the new owner, after another service said who the person is.
+	add_filter( 'lean_setup_owner', fn( $user, $name ) => $user ?? Lean\Setup\program( untrailingslashit( ABSPATH ) )[2]->owner_from_sign_in( (string) $name ), 10, 2 );
 	add_action(
 		'init',
 		function () {

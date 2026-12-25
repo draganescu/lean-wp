@@ -5,7 +5,7 @@ namespace Lean\Setup;
 /**
  * What setup remembers between requests.
  *
- * It holds the two keys, so it lives in a PHP file that prints nothing when a browser asks for it.
+ * It holds the keys, so it lives in a PHP file that prints nothing when a browser asks for it.
  */
 class State {
 	const GUARD = "<?php exit; ?>\n";
@@ -22,6 +22,9 @@ class State {
 			'phase'        => 'planning', // Then running, then done. A failed run goes back to planning.
 			'owner_key'    => '',
 			'agent_key'    => '',
+			'claim_key'    => '', // In the claim link of a setup that an agent started, until a person uses it.
+			'owner_email'  => '', // Kept while the owner signs in at another service.
+			'owner_id'     => 0,  // The owner that such a sign-in created.
 			'site_url'     => '',
 			'proxy'        => '', // Whether a proxy ends HTTPS, see Screen::start().
 			'php'          => '', // The command-line PHP.
@@ -35,6 +38,7 @@ class State {
 				'language' => '',
 				'theme'    => '',
 				'options'  => array(),
+				'content'  => array(),
 				'plugins'  => array(), // Release::manifest() puts in what the catalog starts with.
 			),
 			'approved'     => array(),
