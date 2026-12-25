@@ -170,6 +170,7 @@ The server needs PHP 8.1 or later with SQLite, a command-line PHP that the web s
 
 - [`AGENTS.md`](framework/AGENTS.md) has the steps, the rules with a pattern for each, and the limits.
 - [`FUNCTIONS.md`](framework/FUNCTIONS.md) is the strict table of about 100 WordPress functions that the app may call, with one way to do each thing. The tests fail if it calls another one.
+- [PHPStan](https://phpstan.org/) checks the types of the app against those of WordPress, as part of the tests.
 - `npm start` and `npm test` run the app on lean core in [Playground](https://wordpress.github.io/wordpress-playground/), so you only need Node 24. Playground installs WordPress through `wp-admin/install.php`, which lean core does not have, so the framework puts a small one there.
 
 `bin/package-framework.sh build/release` adds the zip to a release. `tests/framework.sh build/release` runs the empty app, and then an app made of the patterns in `AGENTS.md`.

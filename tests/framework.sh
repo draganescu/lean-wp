@@ -23,9 +23,10 @@ echo "require __DIR__ . '/src/patterns.php';" >> app.php
 patterns js >> tests/app.test.mjs
 npm test
 
-# The check has to notice a function that is not in the table, one that does not exist, and $wpdb.
-echo '<?php query_posts( "" ); made_up(); $wpdb->query( "" ); strlen( "" );' > src/refused.php
+# The check has to notice a function that is not in the table, one that does not exist, $wpdb, and a wrong type.
+echo '<?php query_posts( "" ); made_up(); $wpdb->query( "" ); strlen( 5 );' > src/refused.php
 npm test > refused.txt && { echo 'The check let everything through.'; exit 1; }
 for name in 'query_posts()' 'made_up()' '$wpdb'; do
 	grep -F "src/refused.php:1: $name" refused.txt
 done
+grep -F 'function strlen expects string, int given' refused.txt
