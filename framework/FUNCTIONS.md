@@ -22,8 +22,8 @@ Everything the app stores is a post type, its meta, a taxonomy, an option or a u
 | `get_post_meta( $id, $key, true )` | Read a field |
 | `update_post_meta( $id, $key, $value )` | Save a field. Text goes through `wp_slash()` first. |
 | `delete_post_meta( $id, $key )` | Delete a field |
-| `wp_insert_post( $data, true )` | Add an entry. The data goes through `wp_slash()` first. |
-| `wp_update_post( $data, true )` | Change an entry. The data goes through `wp_slash()` first. |
+| `wp_insert_post( $data, true )` | Add an entry. Text goes through `wp_slash()` first. |
+| `wp_update_post( $data, true )` | Change an entry. Text goes through `wp_slash()` first. |
 | `wp_trash_post( $id )` | Remove an entry so that it can come back |
 | `get_terms( $args )` | List the terms of a taxonomy |
 | `get_the_terms( $post, $taxonomy )` | Read the terms of an entry |
@@ -70,7 +70,7 @@ What the app lets agents and other programs do.
 | `is_email( $text )` | Is it an email address? |
 | `absint( $value )` | A whole number that is not negative |
 | `wp_kses_post( $html )` | HTML with only the tags that a post may have |
-| `wp_slash( $data )` | Around data for `wp_insert_post()`, `wp_update_post()` and meta |
+| `wp_slash( $data )` | Around text for `wp_insert_post()`, `wp_update_post()` and meta |
 
 ## Forms
 

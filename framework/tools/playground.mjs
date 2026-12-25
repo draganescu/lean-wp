@@ -35,6 +35,7 @@ export async function start( port = 0 ) {
 	return {
 		url: site.serverUrl,
 		stop: () => site[ Symbol.asyncDispose ](),
+		cli: ( command ) => site.playground.cli( command.split( ' ' ) ),
 		get: ( path ) => request( path ),
 		post: ( path, fields ) => request( path, { method: 'POST', body: new URLSearchParams( fields ) } ),
 

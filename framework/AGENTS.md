@@ -10,7 +10,7 @@ You need Node 24.18 or later, because Playground asks for it. PHP and a database
 
 ```sh
 npm install   # about 580 MB, once
-npm test      # under a minute: your tests, and the check of FUNCTIONS.md
+npm test      # under a minute: your tests, the check of FUNCTIONS.md, and PHPStan
 npm start     # http://127.0.0.1:9400, a new site each time
 ```
 
@@ -42,6 +42,12 @@ Take the app, leave only its content, and ask if that is still the product in a 
 
 Use only what [FUNCTIONS.md](FUNCTIONS.md) lists. If you need something else, ask the person first. Do not change `tools/`.
 
+### Types
+
+Every function has native types for its arguments and its result, such as `int|\WP_Error`. Say in a comment what PHP cannot, such as `/** @return \WP_Post[] */`. `npm test` compares them with every call, also of WordPress, so it finds wrong arguments and forgotten errors before the code runs. Fix the cause. Do not silence PHPStan.
+
+Leave out the type of a value that a hook passes to you, because another plugin can pass something else.
+
 ### One declaration for each kind of data
 
 `src/data.php` names each type once, with all its fields, their `type` and their `sanitize_callback`. Data that has fields of its own is a post type. Link two entries with `post_parent`, or with a field that holds the ID.
@@ -63,18 +69,16 @@ A type is `'public' => false` unless every visitor may read every entry. Names, 
 It checks the data and returns the result or a `WP_Error`. The form and the ability both call it.
 
 ```php
-function add_note( string $title, int $stars ) {
+function add_note( string $title, int $stars ): int|\WP_Error {
 	if ( '' === trim( $title ) || $stars > 5 ) {
 		return new \WP_Error( 'myapp_incomplete', __( 'A note needs a title and at most five stars.', 'my-app' ) );
 	}
 	return wp_insert_post(
-		wp_slash(
-			array(
-				'post_type'   => 'myapp_note',
-				'post_status' => 'private',
-				'post_title'  => sanitize_text_field( $title ),
-				'meta_input'  => array( 'stars' => $stars ),
-			)
+		array(
+			'post_type'   => 'myapp_note',
+			'post_status' => 'private',
+			'post_title'  => wp_slash( sanitize_text_field( $title ) ),
+			'meta_input'  => array( 'stars' => $stars ),
 		),
 		true
 	);
@@ -117,7 +121,7 @@ add_action(
 A form posts to `admin_url( 'admin-post.php' )` with a hidden `action`, here `myapp_add_note`, and `wp_nonce_field( 'myapp_add_note' )`. Check the nonce first. This one is for everyone. If yours is not, check `current_user_can()` next.
 
 ```php
-function receive_note() {
+function receive_note(): void {
 	check_admin_referer( 'myapp_add_note' );
 	$note = add_note( sanitize_text_field( wp_unslash( $_POST['title'] ?? '' ) ), absint( $_POST['stars'] ?? 0 ) );
 	// Send a code back, not a text, so that nobody can put their own words on the page.
