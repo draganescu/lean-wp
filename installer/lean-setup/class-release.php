@@ -12,7 +12,7 @@ class Release {
 	/**
 	 * The manifest and the catalog, fetched once per setup so that the plan and the run use the same ones.
 	 *
-	 * @return array{version: string, core: string, core_sha256: string, parts: array<string, array{title: string, type: string, requires: string[], source: string}>, groups: array}
+	 * @return array{version: string, core: string, core_sha256: string, parts: array<string, array{title: string, type: string, requires: string[], source: string, sha256: string}>, groups: array}
 	 */
 	public function manifest(): array {
 		$saved = $this->state->get()['manifest'];
@@ -30,11 +30,15 @@ class Release {
 
 		$parts = array();
 		foreach ( $raw['items'] as $item ) {
+			if ( empty( $item['sha256'] ) ) {
+				throw new Setup_Error( "The release has no checksum for $item[name]." );
+			}
 			$parts[ $item['name'] ] = array(
 				'title'    => $item['title'] ?? $item['name'],
 				'type'     => $item['kind'],
 				'requires' => $item['requires'] ?? array(),
 				'source'   => $base . '/' . $item['asset'],
+				'sha256'   => $item['sha256'],
 			);
 		}
 		$manifest = array(
