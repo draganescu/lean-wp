@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Checks the app framework of a release: the empty app, an app made of the patterns in AGENTS.md, and the check.
+# Checks the app framework of a release: the empty app, an app made of the patterns in AGENTS.md and GUIDE.md, and the check.
 # Usage: tests/framework.sh <release-dir>
 set -euo pipefail
 
@@ -11,18 +11,25 @@ trap 'kill %1; rm -rf "${work:?}"' EXIT
 LEAN_CORE="http://127.0.0.1:8891/lean-core.zip?$(sha256sum "$release/lean-core.zip" | cut -c 1-64)"
 export LEAN_CORE
 
+here=$(cd "$(dirname "$0")" && pwd)
 unzip -q "$release/lean-framework.zip" -d "$work"
 cd "$work/my-app"
 npm ci --no-audit --no-fund
 npm test
 
-patterns() { awk -v start="\`\`\`$1" '$0 == start { on = 1; next } $0 == "```" { on = 0 } on' AGENTS.md; }
+patterns() { awk -v start="\`\`\`$1" '$0 == start { on = 1; next } $0 == "```" { on = 0 } on' GUIDE.md AGENTS.md; }
 mkdir src
 { echo '<?php namespace MyApp;'; patterns php; } > src/patterns.php
 echo "require __DIR__ . '/src/patterns.php';" >> app.php
 patterns js >> tests/app.test.mjs
 npm test
 npm run test:wordpress
+
+# A call that would do nothing names its part.
+echo "<?php add_action( 'rest_api_init', fn() => register_rest_route( 'a', 'b', array() ) );" > src/rest.php
+node tools/start.mjs > silent.txt 2>&1 && { echo 'A silent call was let through.'; exit 1; }
+grep -F 'src/rest.php calls register_rest_route(), which does nothing without lean-rest-api' silent.txt
+rm src/rest.php
 
 # A part named in package.json is there, with what it requires.
 grep -F '"lean": []' package.json
@@ -38,6 +45,16 @@ for ( const path of [ '/wp-login.php', '/wp-json/' ] ) {
 process.exit();
 JS
 node parts.mjs
+
+# Pages and forms refuse forged, forbidden and wrong requests, on both.
+cp "$here/kit-app.php" src/
+cp "$here/kit.mjs" .
+cp app.php app.bak
+echo "require __DIR__ . '/src/kit-app.php';" >> app.php
+node kit.mjs
+NORMAL_WORDPRESS=1 node kit.mjs
+mv app.bak app.php
+rm src/kit-app.php
 
 # The check has to notice a function that lean core lacks, one that does not exist, and a wrong type.
 echo '<?php if ( 0 ) { wp_dashboard_setup(); made_up(); strlen( 5 ); }' > src/refused.php
