@@ -141,7 +141,7 @@ function add_note( string $title, int $stars ): int|\WP_Error {
 
 ### Check permission where the request arrives
 
-WordPress does not do it for you: `wp_insert_post()` and `get_posts()` work for anyone who reaches them. An ID from outside can be anything, so check its type and status, and if it belongs to this person.
+WordPress does not do it for you: `wp_insert_post()`, `get_posts()` and `$wpdb` work for anyone who reaches them. A table of the app also has no trash and no revisions, so a deleted row is gone. An ID from outside can be anything, so check its type and status, and if it belongs to this person.
 
 An ability has a `permission_callback`:
 
