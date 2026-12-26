@@ -154,10 +154,13 @@ function show(): void {
 }
 add_action( 'template_redirect', show( ... ), 0 );
 
-// Addresses such as /events/ need permalinks. A new site can be without.
 register_activation_hook(
 	__DIR__ . '/app.php',
 	function () {
+		// A site without keys in wp-config.php makes them on first use. If two visitors came first, one would get keys that do not last.
+		wp_salt( 'auth' );
+		wp_salt( 'nonce' );
+		// Addresses such as /events/ need permalinks. A new site can be without.
 		if ( ! get_option( 'permalink_structure' ) ) {
 			$GLOBALS['wp_rewrite']->set_permalink_structure( '/%postname%/' );
 			flush_rewrite_rules();

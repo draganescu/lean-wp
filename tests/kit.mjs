@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { start } from './tools/playground.mjs';
 
 const site = await start();
+// A new site has the keys that sign forms and messages. If it made them later, two first visitors could each get their own.
+assert.deepEqual( await site.php( "return array_map( fn( $name ) => (bool) get_site_option( $name ), array( 'auth_key', 'auth_salt', 'nonce_key', 'nonce_salt' ) );" ), [ true, true, true, true ] );
 assert.equal( ( await site.get( '/' ) ).status, 200 );
 const base = new URL( site.url ).origin;
 const saved = () => site.php( "return get_option( 'n' );" );
