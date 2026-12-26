@@ -24,6 +24,21 @@ patterns js >> tests/app.test.mjs
 npm test
 npm run test:wordpress
 
+# A part named in package.json is there, with what it requires.
+grep -F '"lean": []' package.json
+sed -i 's/"lean": \[\]/"lean": [ "lean-local-sign-in", "lean-rest-api" ]/' package.json
+cat > parts.mjs <<'JS'
+import { start } from './tools/playground.mjs';
+const site = await start();
+for ( const path of [ '/wp-login.php', '/wp-json/' ] ) {
+	const { status } = await site.get( path );
+	console.log( path, status );
+	if ( status !== 200 ) process.exit( 1 );
+}
+process.exit();
+JS
+node parts.mjs
+
 # The check has to notice a function that lean core lacks, one that does not exist, and a wrong type.
 echo '<?php if ( 0 ) { wp_dashboard_setup(); made_up(); strlen( 5 ); }' > src/refused.php
 npm test > refused.txt && { echo 'The check let everything through.'; exit 1; }

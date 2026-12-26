@@ -2,7 +2,23 @@
 
 You are building an app for a person. This folder has an empty app that runs, a list of common WordPress functions, and commands that run and test the app.
 
-The app is one WordPress plugin. It runs on [lean WordPress](https://github.com/draganescu/lean-wp), which is WordPress without its admin, themes, editor and scripts. It gives you content, users, permissions, addresses, email and scheduled work. The database and the functions that remain are those of normal WordPress, so the app runs on normal WordPress too.
+The app is one WordPress plugin. It runs on [lean WordPress](https://github.com/draganescu/lean-wp), which is WordPress without its admin, themes, editor and scripts. It gives you content, users, permissions, addresses, email and scheduled work. All of that works as you know it, with the same functions, `$wpdb` and tables, so the app runs on normal WordPress too.
+
+## What is one install away
+
+There is no theme. The app prints its whole pages, so nothing else gets into your HTML.
+
+Every other part that was removed is a plugin. Add the ones that the app needs before you write code for them. **Without its part, a function does nothing and gives no error:** `register_rest_route()` answers nobody, and `add_menu_page()` shows nothing.
+
+| The app needs | Add |
+| --- | --- |
+| A sign-in page, `/wp-login.php` | `lean-local-sign-in` |
+| REST addresses, `/wp-json/` | `lean-rest-api` |
+| The admin, `/wp-admin/`, with menus and screens. Brings sign-in, REST and the block editor. | `lean-classic-admin` |
+| Scripts of WordPress, such as jQuery and the block editor | `lean-scripts` |
+| Themes, menus and widgets | `lean-block-themes` or `lean-classic-themes` |
+
+Name them in `package.json`, such as `"lean": [ "lean-rest-api" ]`. `npm start` and `npm test` then install them with everything they require. Add only what the app needs, because each part makes the start slower. The other parts are in the [README](https://github.com/draganescu/lean-wp#the-plugins).
 
 ## Run it
 
@@ -11,7 +27,6 @@ You need Node 24.18 or later, because Playground asks for it. PHP and a database
 ```sh
 npm install   # about 580 MB, once
 npm test      # under a minute: your tests, the check for missing functions, and PHPStan
-npm run test:wordpress   # the same on normal WordPress
 npm start     # http://127.0.0.1:9400, a new site each time
 ```
 
@@ -34,14 +49,14 @@ Take the app, leave only its content, and ask if that is still the product in a 
 | `views/` | The pages |
 | `tests/` | What the app promises |
 
-4. Run `npm test` until it passes, and `npm run test:wordpress` once at the end. Then run `npm start`, open the pages and use them like a visitor.
-5. Tell the person what works, what you left out, and the [limits](#limits) that matter for them.
+4. Run `npm test` until it passes. Then run `npm start`, open the pages and use them like a visitor.
+5. Tell the person what works, what you left out, which parts the site needs, and the [limits](#limits) that matter for them.
 
 ## Rules
 
 ### Functions
 
-Use WordPress as you know it: its functions, classes, `$wpdb` and tables. [FUNCTIONS.md](FUNCTIONS.md) lists the common functions. Lean core lacks those of the admin, themes, editor and scripts. `npm test` tells you if you call one that is missing. Do not change `tools/`.
+Use WordPress as you know it: its functions, classes, `$wpdb` and tables. [FUNCTIONS.md](FUNCTIONS.md) lists the common functions. `npm test` tells you if you call one that this site does not have. Do not change `tools/`.
 
 ### Types
 
@@ -205,7 +220,6 @@ test( 'a visitor sends a note with the form', async () => {
 
 Tell the person about those that matter for the app.
 
-- **Sign-in and screens.** Lean core has neither. Visitors can use pages and forms. For people who sign in, the site needs `lean-local-sign-in`. To manage entries on screens, it needs `lean-classic-admin`.
 - **Agents.** Abilities are there, but an agent reaches them only if the site has the "AI agent" option of the lean WordPress installer.
 - **Email.** Playground does not send any. Test it on the real site.
 - **Not for real sites yet.** Lean core cannot update itself yet.

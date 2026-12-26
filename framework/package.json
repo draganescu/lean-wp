@@ -11,5 +11,6 @@
 	},
 	"devDependencies": {
 		"@wp-playground/cli": "3.1.72"
-	}
+	},
+	"lean": []
 }
