@@ -2,4 +2,5 @@ parameters:
 	level: 8
 	paths: [ .. ]
 	excludePaths: [ ../node_modules, ../tests, . ]
-	scanFiles: [ ../node_modules/.cache/wordpress-stubs.php ]
+	scanFiles: [ constants.php, ../node_modules/.cache/wordpress-stubs.php ]
+	dynamicConstantNames: [ WP_DEBUG ]

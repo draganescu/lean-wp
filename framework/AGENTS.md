@@ -1,8 +1,8 @@
 # Build an app on lean WordPress
 
-You are building an app for a person. This folder has an empty app that runs, a table of the WordPress functions you may use, and commands that run and test the app.
+You are building an app for a person. This folder has an empty app that runs, a list of common WordPress functions, and commands that run and test the app.
 
-The app is one WordPress plugin. It runs on [lean WordPress](https://github.com/draganescu/lean-wp), which is WordPress without its admin, themes, editor and scripts. It gives you content, users, permissions, addresses, email and scheduled work.
+The app is one WordPress plugin. It runs on [lean WordPress](https://github.com/draganescu/lean-wp), which is WordPress without its admin, themes, editor and scripts. It gives you content, users, permissions, addresses, email and scheduled work. The database and the functions that remain are those of normal WordPress, so the app runs on normal WordPress too.
 
 ## Run it
 
@@ -10,7 +10,8 @@ You need Node 24.18 or later, because Playground asks for it. PHP and a database
 
 ```sh
 npm install   # about 580 MB, once
-npm test      # under a minute: your tests, the check of FUNCTIONS.md, and PHPStan
+npm test      # under a minute: your tests, the check for missing functions, and PHPStan
+npm run test:wordpress   # the same on normal WordPress
 npm start     # http://127.0.0.1:9400, a new site each time
 ```
 
@@ -33,14 +34,14 @@ Take the app, leave only its content, and ask if that is still the product in a 
 | `views/` | The pages |
 | `tests/` | What the app promises |
 
-4. Run `npm test` until it passes. Then run `npm start`, open the pages and use them like a visitor.
+4. Run `npm test` until it passes, and `npm run test:wordpress` once at the end. Then run `npm start`, open the pages and use them like a visitor.
 5. Tell the person what works, what you left out, and the [limits](#limits) that matter for them.
 
 ## Rules
 
 ### Functions
 
-Use only what [FUNCTIONS.md](FUNCTIONS.md) lists. If you need something else, ask the person first. Do not change `tools/`.
+Use WordPress as you know it: its functions, classes, `$wpdb` and tables. [FUNCTIONS.md](FUNCTIONS.md) lists the common functions. Lean core lacks those of the admin, themes, editor and scripts. `npm test` tells you if you call one that is missing. Do not change `tools/`.
 
 ### Types
 
@@ -50,7 +51,10 @@ Leave out the type of a value that a hook passes to you, because another plugin 
 
 ### One declaration for each kind of data
 
-`src/data.php` names each type once, with all its fields, their `type` and their `sanitize_callback`. Data that has fields of its own is a post type. Link two entries with `post_parent`, or with a field that holds the ID.
+`src/data.php` declares each kind of data once, with all its fields.
+
+- **Content that people read or edit** is a post type. Give each field its `type` and `sanitize_callback`. Link two entries with `post_parent`, or with a field that holds the ID.
+- **Records that you count, search by value or keep unique**, such as votes, orders or log lines, go in a table of the app.
 
 ```php
 add_action(
@@ -63,6 +67,41 @@ add_action(
 ```
 
 A type is `'public' => false` unless every visitor may read every entry. Names, email addresses, orders and messages are never public. Save them with the status `private`. A public type gets its own pages: add `'has_archive' => 'notes'` and `'rewrite' => array( 'slug' => 'notes' )`, and choose their views with `is_singular()` and `is_post_type_archive()` at `template_include`.
+
+A table is made the way WordPress plugins do it. Raise the version when you change the table: `dbDelta()` then adds what is new on sites that already run the app.
+
+```php
+add_action(
+	'init',
+	function () {
+		if ( '1' === get_option( 'myapp_tables' ) ) {
+			return;
+		}
+		global $wpdb;
+		require_once ABSPATH . 'wp-admin/includes/upgrade.php';
+		dbDelta(
+			"CREATE TABLE {$wpdb->prefix}myapp_votes (
+				id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+				note_id bigint(20) unsigned NOT NULL,
+				email varchar(191) NOT NULL,
+				PRIMARY KEY  (id),
+				UNIQUE KEY note_email (note_id,email)
+			) {$wpdb->get_charset_collate()};"
+		);
+		update_option( 'myapp_tables', '1' );
+	}
+);
+```
+
+Values go into a query with `$wpdb->insert()` or `$wpdb->prepare()`, never as text. Many people can press at the same moment, so do not check first and save after. Let one query decide: a unique key refuses the second vote, and `UPDATE ... SET taken = taken + 1 WHERE id = %d AND taken < places` changes no row when nothing is left.
+
+```php
+function add_vote( int $note, string $email ): bool|\WP_Error {
+	global $wpdb;
+	$added = $wpdb->query( $wpdb->prepare( "INSERT IGNORE INTO {$wpdb->prefix}myapp_votes (note_id, email) VALUES (%d, %s)", $note, $email ) );
+	return $added ? true : new \WP_Error( 'myapp_voted', __( 'You already voted.', 'my-app' ) );
+}
+```
 
 ### One function for each action
 
@@ -149,6 +188,12 @@ test( 'only people who may publish add notes', async () => {
 	assert.equal( ( await add( { title: 'Milk' }, 'subscriber' ) ).error, 'ability_invalid_permissions' );
 } );
 
+test( 'everyone votes once', async () => {
+	const vote = () => site.php( "return MyApp\\add_vote( 1, 'ann@example.org' );" );
+	assert.equal( await vote(), true );
+	assert.equal( ( await vote() ).error, 'myapp_voted' );
+} );
+
 test( 'a visitor sends a note with the form', async () => {
 	const form = { action: 'myapp_add_note', title: 'Milk', _wpnonce: await site.php( "return wp_create_nonce( 'myapp_add_note' );" ) };
 	assert.match( ( await site.post( '/wp-admin/admin-post.php', form ) ).url, /myapp_answer=saved/ );
@@ -160,8 +205,6 @@ test( 'a visitor sends a note with the form', async () => {
 
 Tell the person about those that matter for the app.
 
-- **The last seat.** Checking and then saving is not safe when people press at the same moment. In a test with 8 requests at once, 18 of 20 slots were booked twice. That is fine for a club evening, not for ticket sales or payments.
-- **Searching by field.** Fields are stored as text without an index on the value. With 100,000 bookings, listing one month took more than half a second.
 - **Sign-in and screens.** Lean core has neither. Visitors can use pages and forms. For people who sign in, the site needs `lean-local-sign-in`. To manage entries on screens, it needs `lean-classic-admin`.
 - **Agents.** Abilities are there, but an agent reaches them only if the site has the "AI agent" option of the lean WordPress installer.
 - **Email.** Playground does not send any. Test it on the real site.

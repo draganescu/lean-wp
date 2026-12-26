@@ -1,16 +1,21 @@
-// Runs the app on a new site with lean core in Playground, which brings its own PHP and database.
+// Runs the app on a new site in Playground, which brings its own PHP and database. The site has lean core, or normal WordPress.
 import { join } from 'node:path';
 import { runCLI } from '@wp-playground/cli';
 
 const root = join( import.meta.dirname, '..' );
+const core = process.env.NORMAL_WORDPRESS
+	? { wp: 'https://downloads.wordpress.org/release/wordpress-7.2.zip' }
+	: {
+			wp: process.env.LEAN_CORE || 'https://github.com/draganescu/lean-wp/releases/latest/download/lean-core.zip',
+			'mount-before-install': [ { hostPath: join( root, 'tools/install.php' ), vfsPath: '/wordpress/wp-admin/install.php' } ],
+	  };
 
 export async function start( port = 0 ) {
 	const site = await runCLI( {
 		command: 'server',
 		port,
-		wp: process.env.LEAN_CORE || 'https://github.com/draganescu/lean-wp/releases/latest/download/lean-core.zip',
+		...core,
 		verbosity: 'quiet',
-		'mount-before-install': [ { hostPath: join( root, 'tools/install.php' ), vfsPath: '/wordpress/wp-admin/install.php' } ],
 		mount: [ { hostPath: root, vfsPath: '/wordpress/wp-content/plugins/app' } ],
 		'define-bool': { WP_DEBUG: true },
 		blueprint: {

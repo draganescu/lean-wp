@@ -7,7 +7,7 @@ let site;
 before( async () => ( site = await start() ) );
 after( () => site.stop() );
 
-test( 'the app uses only what FUNCTIONS.md lists', async () => {
+test( 'the app calls only functions that this WordPress has', async () => {
 	assert.deepEqual( await site.php( "return require WP_PLUGIN_DIR . '/app/tools/check.php';" ), [] );
 } );
 
