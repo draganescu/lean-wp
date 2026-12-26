@@ -1,12 +1,10 @@
-# The WordPress functions this app may use
+# Common WordPress functions
 
-`npm test` reads these tables and fails if the app calls another function of WordPress. They hold what a small app needs, with one way to do each thing. The functions of PHP are free to use.
-
-If something is missing, first look for another way with what is here. If there is none, ask the person. With their yes, add a row.
+What a small app needs most. You may use everything else in WordPress too.
 
 ## Data
 
-Everything the app stores is a post type, its meta, a taxonomy, an option or a user.
+Content is a post type with its meta and taxonomies. Records that you count, search by value or keep unique go in a table of the app. Settings are options.
 
 | Function | Use |
 | --- | --- |
@@ -29,6 +27,12 @@ Everything the app stores is a post type, its meta, a taxonomy, an option or a u
 | `get_the_terms( $post, $taxonomy )` | Read the terms of an entry |
 | `wp_set_object_terms( $id, $terms, $taxonomy )` | Set the terms of an entry |
 | `get_term_link( $term )` | The address of a term |
+| `dbDelta( $sql )` | Make or change a table of the app. Needs `wp-admin/includes/upgrade.php`. |
+| `$wpdb->prepare( $sql, ...$values )` | Around every query with values |
+| `$wpdb->insert( $table, $row )` | Add a row |
+| `$wpdb->get_results( $sql )` | Read rows |
+| `$wpdb->get_var( $sql )` | Read one value, such as a count |
+| `$wpdb->query( $sql )` | Any other query. Returns the number of rows changed. |
 | `get_option( $name, $default )` | Read a setting |
 | `update_option( $name, $value )` | Save a setting |
 | `delete_option( $name )` | Delete a setting |

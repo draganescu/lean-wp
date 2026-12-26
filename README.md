@@ -244,11 +244,13 @@ Setup connects before it accepts a database, and refuses one that already has ta
 [`framework/`](framework) is what an AI agent works with when someone asks it for an app, in place of Laravel, Next.js or code from nothing. Unpack `lean-framework.zip` from a release and tell the agent what you want. It starts with an empty app that runs.
 
 - [`AGENTS.md`](framework/AGENTS.md) has the steps, the rules with a pattern for each, and the limits.
-- [`FUNCTIONS.md`](framework/FUNCTIONS.md) is the strict table of about 100 WordPress functions that the app may call, with one way to do each thing. The tests fail if it calls another one.
+- [`FUNCTIONS.md`](framework/FUNCTIONS.md) lists the WordPress functions that small apps use most. An app may use all of WordPress, with its tables and `$wpdb`. The tests fail if it calls a function that lean core does not have.
 - [PHPStan](https://phpstan.org/) checks the types of the app against those of WordPress, as part of the tests.
 - `npm start` and `npm test` run the app on lean core in [Playground](https://wordpress.github.io/wordpress-playground/), so you only need Node 24. Playground installs WordPress through `wp-admin/install.php`, which lean core does not have, so the framework puts a small one there.
+- An app names the [plugins](#the-plugins) it needs under `lean` in `package.json`, and Playground installs them. `AGENTS.md` starts with what is one install away.
+- `npm run test:wordpress` runs the same tests on normal WordPress.
 
-`bin/package-framework.sh build/release` adds the zip to a release. `tests/framework.sh build/release` runs the empty app, and then an app made of the patterns in `AGENTS.md`.
+`bin/package-framework.sh build/release` adds the zip to a release. `tests/framework.sh build/release` runs the empty app, and then an app made of the patterns in `AGENTS.md`, on lean core and on normal WordPress.
 
 ## Make a release
 

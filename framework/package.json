@@ -3,12 +3,14 @@
 	"type": "module",
 	"scripts": {
 		"start": "node tools/start.mjs",
-		"test": "node --test --test-concurrency=1"
+		"test": "node --test --test-concurrency=1",
+		"test:wordpress": "node --env-file=tools/wordpress.env --test --test-concurrency=1"
 	},
 	"engines": {
 		"node": ">=24.18"
 	},
 	"devDependencies": {
 		"@wp-playground/cli": "3.1.72"
-	}
+	},
+	"lean": []
 }

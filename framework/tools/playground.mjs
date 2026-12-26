@@ -1,21 +1,53 @@
-// Runs the app on a new site with lean core in Playground, which brings its own PHP and database.
+// Runs the app on a new site in Playground, which brings its own PHP and database. The site has lean core, or normal WordPress.
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { runCLI } from '@wp-playground/cli';
 
 const root = join( import.meta.dirname, '..' );
+const normal = process.env.NORMAL_WORDPRESS;
+const leanCore = process.env.LEAN_CORE || 'https://github.com/draganescu/lean-wp/releases/latest/download/lean-core.zip';
+const core = normal
+	? { wp: 'https://downloads.wordpress.org/release/wordpress-7.2.zip' }
+	: {
+			wp: leanCore,
+			'mount-before-install': [ { hostPath: join( root, 'tools/install.php' ), vfsPath: '/wordpress/wp-admin/install.php' } ],
+	  };
+
+// Steps that install the parts named under "lean" in package.json, and what they require.
+async function parts() {
+	const { lean = [] } = JSON.parse( readFileSync( join( root, 'package.json' ), 'utf8' ) );
+	if ( normal || ! lean.length ) {
+		return [];
+	}
+	const { items } = await ( await fetch( new URL( 'manifest.json', leanCore ) ) ).json();
+	const names = new Set();
+	const add = ( name ) => {
+		const item = items.find( ( one ) => one.name === name );
+		if ( ! item ) {
+			throw new Error( `package.json: there is no part "${ name }".` );
+		}
+		item.requires.forEach( add );
+		names.add( name );
+	};
+	lean.forEach( add );
+	return [ ...names ].map( ( name ) => ( {
+		step: 'installPlugin',
+		pluginData: { resource: 'url', url: new URL( `${ name }.zip`, leanCore ).href },
+	} ) );
+}
 
 export async function start( port = 0 ) {
 	const site = await runCLI( {
 		command: 'server',
 		port,
-		wp: process.env.LEAN_CORE || 'https://github.com/draganescu/lean-wp/releases/latest/download/lean-core.zip',
+		...core,
 		verbosity: 'quiet',
-		'mount-before-install': [ { hostPath: join( root, 'tools/install.php' ), vfsPath: '/wordpress/wp-admin/install.php' } ],
 		mount: [ { hostPath: root, vfsPath: '/wordpress/wp-content/plugins/app' } ],
 		'define-bool': { WP_DEBUG: true },
 		blueprint: {
 			steps: [
 				{ step: 'setSiteOptions', options: { permalink_structure: '/%postname%/' } },
+				...( await parts() ),
 				{ step: 'activatePlugin', pluginPath: 'app/app.php' },
 			],
 		},

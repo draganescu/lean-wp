@@ -22,11 +22,27 @@ mkdir src
 echo "require __DIR__ . '/src/patterns.php';" >> app.php
 patterns js >> tests/app.test.mjs
 npm test
+npm run test:wordpress
 
-# The check has to notice a function that is not in the table, one that does not exist, $wpdb, and a wrong type.
-echo '<?php query_posts( "" ); made_up(); $wpdb->query( "" ); strlen( 5 );' > src/refused.php
+# A part named in package.json is there, with what it requires.
+grep -F '"lean": []' package.json
+sed -i 's/"lean": \[\]/"lean": [ "lean-local-sign-in", "lean-rest-api" ]/' package.json
+cat > parts.mjs <<'JS'
+import { start } from './tools/playground.mjs';
+const site = await start();
+for ( const path of [ '/wp-login.php', '/wp-json/' ] ) {
+	const { status } = await site.get( path );
+	console.log( path, status );
+	if ( status !== 200 ) process.exit( 1 );
+}
+process.exit();
+JS
+node parts.mjs
+
+# The check has to notice a function that lean core lacks, one that does not exist, and a wrong type.
+echo '<?php if ( 0 ) { wp_dashboard_setup(); made_up(); strlen( 5 ); }' > src/refused.php
 npm test > refused.txt && { echo 'The check let everything through.'; exit 1; }
-for name in 'query_posts()' 'made_up()' '$wpdb'; do
-	grep -F "src/refused.php:1: $name" refused.txt
+for name in wp_dashboard_setup made_up; do
+	grep -F "src/refused.php:1: this WordPress has no $name()" refused.txt
 done
 grep -F 'function strlen expects string, int given' refused.txt
