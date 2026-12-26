@@ -14,6 +14,7 @@ if ( 'cli' !== PHP_SAPI ) {
 
 require __DIR__ . '/setup.php';
 
+use WordPress\Blueprints\DataReference\AbsoluteLocalPath;
 use WordPress\Blueprints\DataReference\DataReference;
 use WordPress\Blueprints\ProgressObserver;
 use WordPress\Blueprints\Runner;
@@ -66,6 +67,17 @@ function in_wordpress( string $script, string $site, array $data ): void {
 	$output = stream_get_contents( $pipes[1] );
 	if ( 0 !== proc_close( $process ) ) {
 		throw new Setup_Error( trim( strip_tags( mb_substr( $output, -600 ) ) ) ?: "$script failed." );
+	}
+}
+
+/** Downloads a file of the release, and refuses it if it is not the one that the manifest describes. */
+function fetch_from_release( string $url, string $sha256, string $to ): void {
+	global $state;
+	Release::fetch( $url, $to );
+	if ( ! hash_equals( $sha256, hash_file( 'sha256', $to ) ) ) {
+		// If the release was published again after setup read it, the next try has to read it again.
+		$state->update( fn( $setup ) => array_merge( $setup, array( 'manifest' => null ) ) );
+		throw new Setup_Error( basename( $url ) . ' does not match the checksum in its release, so nothing was installed. Try again. If it happens again, the file may have been altered.' );
 	}
 }
 
@@ -169,12 +181,20 @@ try {
 	mkdir( $work, 0755 );
 
 	report( 1, "Downloading lean WordPress $manifest[version]" );
-	Release::fetch( $manifest['core'], "$work/core.zip" );
-	if ( ! hash_equals( $manifest['core_sha256'], hash_file( 'sha256', "$work/core.zip" ) ) ) {
-		// The release was published again after setup read it, so the next try has to read it again.
-		$state->update( fn( $setup ) => array_merge( $setup, array( 'manifest' => null ) ) );
-		throw new Setup_Error( 'Lean WordPress does not match the checksum in its release. Try again.' );
+	fetch_from_release( $manifest['core'], $manifest['core_sha256'], "$work/core.zip" );
+
+	// The runner cannot compare checksums. So it gets these files from here, and never downloads them itself.
+	mkdir( "$work/blueprint" );
+	$checked = array();
+	foreach ( $manifest['parts'] as $part ) {
+		if ( in_array( $part['source'], array( $blueprint['activeTheme'] ?? '', ...( $blueprint['plugins'] ?? array() ) ), true ) ) {
+			$file = basename( $part['source'] );
+			report( 5, "Downloading $part[title]" );
+			fetch_from_release( $part['source'], $part['sha256'], "$work/blueprint/$file" );
+			$checked[ $part['source'] ] = "./$file";
+		}
 	}
+
 	$site = unpack_zip( "$work/core.zip", "$work/core", 'wp-load.php' );
 
 	$database = $setup['run']['database'];
@@ -215,6 +235,8 @@ try {
 			report( 18, 'Downloading ' . $plugin['source']['gitRepository'] );
 			add_repository( $plugin['source'], $plugins, $work );
 			unset( $blueprint['plugins'][ $index ] );
+		} elseif ( isset( $checked[ $plugin ] ) ) {
+			$blueprint['plugins'][ $index ] = $checked[ $plugin ];
 		} elseif ( ! str_contains( $plugin, '://' ) ) {
 			$blueprint['plugins'][ $index ] = directory_download( $plugin );
 		}
@@ -222,6 +244,11 @@ try {
 	if ( $planned ) {
 		$blueprint['plugins'] = array_values( $blueprint['plugins'] );
 	}
+	if ( isset( $blueprint['activeTheme'] ) ) {
+		$blueprint['activeTheme'] = $checked[ $blueprint['activeTheme'] ] ?? $blueprint['activeTheme'];
+	}
+	// The runner looks for "./" next to the file that holds the blueprint.
+	file_put_contents( "$work/blueprint/blueprint.json", json_encode( $blueprint, JSON_THROW_ON_ERROR ) );
 
 	report( 20, 'Applying the blueprint' );
 	require 'phar://' . __DIR__ . '/blueprints.phar/vendor/autoload.php';
@@ -231,7 +258,7 @@ try {
 		}
 	);
 	$runner = ( new RunnerConfiguration() )
-		->set_blueprint( $blueprint )
+		->set_blueprint( new AbsoluteLocalPath( "$work/blueprint/blueprint.json" ) )
 		->set_execution_mode( Runner::EXECUTION_MODE_APPLY_TO_EXISTING_SITE )
 		->set_target_site_root( $site )
 		->set_target_site_url( $setup['site_url'] )

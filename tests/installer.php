@@ -130,7 +130,12 @@ $config = preg_replace_callback(
 );
 file_put_contents( "$site/lean-setup/config.php", $config );
 serve( $site, $ports[0], "$work/site.log" );
-serve( $release, $ports[1], "$work/release.log" );
+// Links, so that a check can put an altered file in place of one of them.
+mkdir( "$work/release" );
+foreach ( glob( "$release/*" ) as $file ) {
+	symlink( $file, "$work/release/" . basename( $file ) );
+}
+serve( "$work/release", $ports[1], "$work/release.log" );
 
 echo "== A setup that an agent starts\n";
 $state_file = "$site/lean-setup/state.php";
@@ -249,6 +254,26 @@ check( 'a missing download is reported', isset( $end['last_run']['error'] ), $en
 check( 'nothing is left behind', array( 'index.php', 'lean-setup' ) === array_values( array_diff( scandir( $site ), array( '.', '..' ) ) ) );
 $mysql && check( 'no table is left behind', array() === tables(), tables() );
 file_put_contents( "$site/lean-setup/config.php", $config );
+
+echo "== A download that was altered\n";
+agent( 'blueprint_update', array( 'theme' => 'twentytwentyfive' ) );
+foreach ( array( 'lean-core.zip', 'lean-github-plugins.zip', 'twentytwentyfive.zip' ) as $file ) {
+	unlink( "$work/release/$file" );
+	copy( "$release/$file", "$work/release/$file" );
+	$zip->open( "$work/release/$file" );
+	$zip->addFromString( strtok( $zip->getNameIndex( 0 ), '/' ) . '/altered.php', '<?php' );
+	$zip->close();
+	$run = agent( 'blueprint_run' );
+	$end = isset( $run['error'] ) ? $run : finished();
+	check( "an altered $file is refused", str_contains( $end['last_run']['error'] ?? '', "$file does not match the checksum" ), $end );
+	check( 'nothing is installed', array( 'index.php', 'lean-setup' ) === array_values( array_diff( scandir( $site ), array( '.', '..' ) ) ) );
+	unlink( "$work/release/$file" );
+	symlink( "$release/$file", "$work/release/$file" );
+	if ( 'done' === ( $end['phase'] ?? '' ) ) {
+		exit( 1 );
+	}
+}
+agent( 'blueprint_update', array( 'theme' => '' ) );
 
 echo "== A run that is killed\n";
 agent( 'blueprint_run' );

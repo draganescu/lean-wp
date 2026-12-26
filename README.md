@@ -149,7 +149,7 @@ WordPress loads some files without checking that they are there. When such a fil
 1. Put the contents of `lean-installer.zip` in an empty web folder. Open its address and press Start, or let an agent [start the setup](#let-an-agent-start). The browser that presses Start owns the setup.
 2. The screen shows an MCP address. Any agent that speaks MCP can use it without signing in, because the address holds a key. The person can also plan the site on the screen, without an agent.
 3. The plan is a [blueprint](https://github.com/WordPress/php-toolkit): the title, options, a theme, plugins, and the first pages and posts. It never holds code to run. Plugins come from the release, wordpress.org or GitHub.
-4. The person or the agent starts the run. It installs lean core, then the blueprint runner of php-toolkit does the rest in a separate folder. The site moves into place only if everything worked.
+4. The person or the agent starts the run. It downloads lean core and the chosen parts, and stops if one of them does not match its checksum in `manifest.json`. It installs lean core, then the blueprint runner of php-toolkit does the rest in a separate folder. The site moves into place only if everything worked.
 5. The person becomes the owner with the [sign-in of the site](#become-the-owner). All keys stop working and the installer deletes itself.
 
 Only the owner of the setup can approve code from GitHub, let agents work on the finished site, or become the owner of the site.
