@@ -3,6 +3,7 @@
 /AGENTS.md          export-ignore
 /CLAUDE.md          export-ignore
 /FUNCTIONS.md       export-ignore
+/GUIDE.md           export-ignore
 /package.json       export-ignore
 /package-lock.json  export-ignore
 /tests              export-ignore

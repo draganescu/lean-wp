@@ -11,8 +11,16 @@ namespace MyApp;
 
 defined( 'ABSPATH' ) || exit;
 
+require __DIR__ . '/kit.php';
+
 // WordPress builds its list of addresses again, with those of the app.
 register_activation_hook( __FILE__, fn() => delete_option( 'rewrite_rules' ) );
 
-// Which view shows a page. Without one, visitors get "not found".
-add_filter( 'template_include', fn( $template ) => is_front_page() ? __DIR__ . '/views/home.php' : $template );
+page(
+	'',
+	'everyone',
+	function () {
+		echo '<p>This app is empty.</p>';
+		return get_bloginfo( 'name' );
+	}
+);
