@@ -112,7 +112,8 @@ function receive(): void {
 	$answer = null;
 	foreach ( $fields as $key => $type ) {
 		$sent          = $_POST[ $key ] ?? '';
-		$input[ $key ] = '' === $sent && str_ends_with( $type, '?' ) ? '' : clean( $sent, rtrim( $type, '?' ) );
+		$is_empty      = is_string( $sent ) && '' === trim( $sent );
+		$input[ $key ] = $is_empty && str_ends_with( $type, '?' ) ? '' : clean( $sent, rtrim( $type, '?' ) );
 		if ( null === $input[ $key ] ) {
 			$answer ??= 'Please fill in "' . str_replace( '_', ' ', $key ) . '" correctly.';
 		}

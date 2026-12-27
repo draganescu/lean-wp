@@ -39,6 +39,10 @@ const typed = `Zoë O'Brien & <b>x</b> \\ %20 &amp; "q"  🍰`;
 assert.match( ( await add( { title: ` ${ typed }\n` } ) ).text, /role="status">Saved Zoë/ );
 assert.deepEqual( await saved(), [ typed ] );
 
+// An optional field with only spaces is empty.
+assert.match( ( await add( { title: 'a', mail: '  ' } ) ).text, /Saved a/ );
+assert.equal( ( await saved() ).length, 2 );
+
 // Wrong fields, forged tokens and forged messages do nothing.
 assert.match( ( await add( { title: 'bad' } ) ).text, /Not &lt;b&gt;that/ );
 for ( const fields of [ { title: '  ' }, {}, { title: 'a', mail: 'x' }, { title: 'a', day: '2026-02-30' }, { title: 'a', n: '1.5' }, { 'title[]': 'a' } ] ) {
@@ -46,7 +50,7 @@ for ( const fields of [ { title: '  ' }, {}, { title: 'a', mail: 'x' }, { title:
 }
 assert.equal( ( await add( { title: 'a', token: 'wrong' } ) ).status, 403 );
 assert.ok( ! ( await go( `/notes/?said=abc.${ btoa( 'Send money' ) }` ) ).text.includes( 'Send money' ) );
-assert.equal( ( await saved() ).length, 1 );
+assert.equal( ( await saved() ).length, 2 );
 
 // Addresses with a number.
 assert.equal( ( await go( '/notes/7/' ) ).status, 200 );
@@ -66,7 +70,7 @@ assert.equal( ( await wipe( boss, 'x' ) ).status, 403 );
 const refused = await wipe( editor, tokenOf( await go( '/open/', { cookie: editor } ), 'wipe' ) );
 assert.equal( refused.status, 403 );
 assert.match( refused.text, /may not do this/ );
-assert.equal( ( await saved() ).length, 1 );
+assert.equal( ( await saved() ).length, 2 );
 assert.match( ( await wipe( boss, own ) ).text, /Wiped/ );
 assert.equal( await saved(), false );
 

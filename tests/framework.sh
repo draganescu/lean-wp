@@ -56,10 +56,11 @@ NORMAL_WORDPRESS=1 node kit.mjs
 mv app.bak app.php
 rm src/kit-app.php
 
-# The check has to notice a function that lean core lacks, one that does not exist, and a wrong type.
-echo '<?php if ( 0 ) { wp_dashboard_setup(); made_up(); strlen( 5 ); }' > src/refused.php
+# The check has to notice a function that lean core lacks, one that does not exist, a wrong type, and PHP that is newer than the app says.
+echo '<?php function newer(): true { return true; } if ( 0 ) { wp_dashboard_setup(); made_up(); strlen( 5 ); }' > src/refused.php
 npm test > refused.txt && { echo 'The check let everything through.'; exit 1; }
 for name in wp_dashboard_setup made_up; do
 	grep -F "src/refused.php:1: this WordPress has no $name()" refused.txt
 done
 grep -F 'function strlen expects string, int given' refused.txt
+grep -F 'Function newer() has invalid return type true' refused.txt
