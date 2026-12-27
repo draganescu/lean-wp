@@ -1,0 +1,4 @@
+body { max-width: 42rem; margin: 2rem auto; padding: 0 1rem; font: 1rem/1.5 system-ui, sans-serif; }
+label { display: block; margin: 0 0 1rem; }
+input:not([type=hidden]), textarea { display: block; width: 100%; box-sizing: border-box; padding: .5rem; font: inherit; }
+button { padding: .5rem 1rem; font: inherit; }

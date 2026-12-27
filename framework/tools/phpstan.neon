@@ -1,5 +1,6 @@
 parameters:
 	level: 8
+	phpVersion: 80100
 	paths: [ .. ]
 	excludePaths: [ ../node_modules, ../tests, . ]
 	scanFiles: [ constants.php, ../node_modules/.cache/wordpress-stubs.php ]

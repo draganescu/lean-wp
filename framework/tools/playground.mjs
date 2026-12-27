@@ -1,5 +1,5 @@
 // Runs the app on a new site in Playground, which brings its own PHP and database. The site has lean core, or normal WordPress.
-import { readFileSync } from 'node:fs';
+import { globSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { runCLI } from '@wp-playground/cli';
 
@@ -13,10 +13,18 @@ const core = normal
 			'mount-before-install': [ { hostPath: join( root, 'tools/install.php' ), vfsPath: '/wordpress/wp-admin/install.php' } ],
 	  };
 
+// Without their part, these functions do nothing and give no error.
+const silent = {
+	register_rest_route: 'lean-rest-api',
+	add_menu_page: 'lean-classic-admin',
+	add_submenu_page: 'lean-classic-admin',
+	add_options_page: 'lean-classic-admin',
+};
+
 // Steps that install the parts named under "lean" in package.json, and what they require.
 async function parts() {
 	const { lean = [] } = JSON.parse( readFileSync( join( root, 'package.json' ), 'utf8' ) );
-	if ( normal || ! lean.length ) {
+	if ( normal ) {
 		return [];
 	}
 	const { items } = await ( await fetch( new URL( 'manifest.json', leanCore ) ) ).json();
@@ -30,6 +38,14 @@ async function parts() {
 		names.add( name );
 	};
 	lean.forEach( add );
+	for ( const file of globSync( '{*.php,!(node_modules|tests|tools)/**/*.php}', { cwd: root } ) ) {
+		const code = readFileSync( join( root, file ), 'utf8' );
+		for ( const [ name, part ] of Object.entries( silent ) ) {
+			if ( new RegExp( `\\b${ name }\\s*\\(` ).test( code ) && ! names.has( part ) ) {
+				throw new Error( `${ file } calls ${ name }(), which does nothing without ${ part }. Add it to "lean" in package.json.` );
+			}
+		}
+	}
 	return [ ...names ].map( ( name ) => ( {
 		step: 'installPlugin',
 		pluginData: { resource: 'url', url: new URL( `${ name }.zip`, leanCore ).href },
